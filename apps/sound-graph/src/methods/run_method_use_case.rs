@@ -1,5 +1,5 @@
 use serde_json::Value;
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 
 use super::draw_waveform_use_case::draw_waveform;
 

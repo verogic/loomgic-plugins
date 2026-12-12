@@ -16,7 +16,7 @@
   "command": [
     "python",
     "-m",
-    "loomasplugins_speech_to_text"
+    "loomgicplugins_speech_to_text"
   ],
   "timeoutSeconds": 3600,
   "concurrency": 1,
@@ -262,7 +262,7 @@
               "gpu"
             ],
             "default": "auto",
-            "description": "Where the speech model runs: auto takes what Loomas grants (the graphics card when it found a discrete one, else the processor); cpu always uses the processor; gpu asks for the best card. The speech library (CTranslate2) uses NVIDIA cards only, so on an AMD or Intel card the processor is used and the result says why. A card that cannot be used falls back to the processor.",
+            "description": "Where the speech model runs: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor); cpu always uses the processor; gpu asks for the best card. The speech library (CTranslate2) uses NVIDIA cards only, so on an AMD or Intel card the processor is used and the result says why. A card that cannot be used falls back to the processor.",
             "x-ui": {
               "group": "advanced",
               "enumTitles": {
@@ -507,7 +507,7 @@
               "gpu"
             ],
             "default": "auto",
-            "description": "Where the speech model runs: auto takes what Loomas grants (the graphics card when it found a discrete one, else the processor); cpu always uses the processor; gpu asks for the best card. The speech library (CTranslate2) uses NVIDIA cards only, so on an AMD or Intel card the processor is used and the result says why. A card that cannot be used falls back to the processor.",
+            "description": "Where the speech model runs: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor); cpu always uses the processor; gpu asks for the best card. The speech library (CTranslate2) uses NVIDIA cards only, so on an AMD or Intel card the processor is used and the result says why. A card that cannot be used falls back to the processor.",
             "x-ui": {
               "group": "advanced",
               "enumTitles": {

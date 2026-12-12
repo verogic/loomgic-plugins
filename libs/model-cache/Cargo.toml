@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-model-cache"
+name = "loomgicplugins-model-cache"
 version = "0.0.0"
 edition = "2021"
 publish = false

@@ -1,8 +1,8 @@
 use serde_json::{json, Value};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
-use loomasplugins_sound_reader::read_audio_region;
-use loomasplugins_work_files::write_wav_file;
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_sound_reader::read_audio_region;
+use loomgicplugins_work_files::write_wav_file;
 
 use crate::classes::AUDIOSET_CLASSES;
 use crate::events::{event_times, merge_frames};
@@ -11,7 +11,7 @@ use crate::models::locate_model;
 
 use super::read_find_options_mapper::read_find_options;
 
-/// The rate the tagger listens at, and the one the manifest asks Loomas to decode to.
+/// The rate the tagger listens at, and the one the manifest asks loomgic to decode to.
 const RATE: u32 = 16_000;
 /// How far apart two frames start, in milliseconds.
 const HOP_MS: u64 = (HOP as u64) * 1000 / (RATE as u64);
@@ -38,7 +38,7 @@ pub fn find_sounds(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         .ok_or_else(|| {
             Failure::status(
                 400,
-                "media must be sound Loomas decoded for this plugin (it asks for 16 kHz sound)",
+                "media must be sound loomgic decoded for this plugin (it asks for 16 kHz sound)",
             )
         })?;
     if sound.sample_rate != RATE {
@@ -82,7 +82,7 @@ pub fn find_sounds(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
             let work_dir = cancel.work_dir().ok_or_else(|| {
                 Failure::status(
                     422,
-                    "Loomas gave this plugin no folder to write clips in",
+                    "loomgic gave this plugin no folder to write clips in",
                 )
             })?;
             let from = start.saturating_sub(options.clip_pad_ms);

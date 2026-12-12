@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
-use loomasplugins_frame_reader::{read_video_region, PixelFormat};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_frame_reader::{read_video_region, PixelFormat};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use crate::detect::{detect_faces, Face};
 use crate::expression::{classify_expression, EXPRESSIONS};
@@ -19,7 +19,7 @@ fn round(value: f32) -> f64 {
 
 /// The `find` action: the faces in a video and the expression each shows over time.
 ///
-/// Params: `media` (a video Loomas decoded to colour pictures for this plugin) and the settings
+/// Params: `media` (a video loomgic decoded to colour pictures for this plugin) and the settings
 /// of `read_find_options`. It gives `{ expressions, faces, samples, durationMs, device }`. An
 /// expression is `{ label, face, startMs, endMs, confidence, samples, box }`: a stretch where one
 /// face keeps one expression, `box` being where the face was when it began, as shares of the
@@ -33,7 +33,7 @@ pub fn find_faces(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         .ok_or_else(|| Failure::status(400, "media is missing: give a video"))?;
     let video = read_video_region(media)
         .map_err(|error| Failure::status(error.code, error.message))?
-        .ok_or_else(|| Failure::status(400, "media must be a video Loomas decoded for this plugin (it asks for pictures)"))?;
+        .ok_or_else(|| Failure::status(400, "media must be a video loomgic decoded for this plugin (it asks for pictures)"))?;
     if video.format != PixelFormat::Rgb24 {
         return Err(Failure::status(400, "this plugin reads colour pictures (rgb24)"));
     }

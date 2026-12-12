@@ -1,4 +1,4 @@
-//! The actions Loomas calls: `find`.
+//! The actions loomgic calls: `find`.
 
 mod find_faces_use_case;
 mod find_options_contract;

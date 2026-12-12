@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// A detector the plugin can use: the file (where to get it, how to check it) and the size of the
 /// square picture it looks at.

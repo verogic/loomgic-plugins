@@ -1,4 +1,4 @@
-use loomasplugins_onnx_device::DeviceChoice;
+use loomgicplugins_onnx_device::DeviceChoice;
 use serde_json::Value;
 
 /// The settings of a `measure` call, read and checked.

@@ -665,54 +665,54 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
-name = "loomasplugins-appearances"
+name = "loomgicplugins-appearances"
 version = "0.0.0"
 
 [[package]]
-name = "loomasplugins-coco-objects"
+name = "loomgicplugins-coco-objects"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-appearances",
- "loomasplugins-frame-reader",
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-work-files",
+ "loomgicplugins-appearances",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-work-files",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-crisis-moments"
+name = "loomgicplugins-crisis-moments"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-example-hits"
+name = "loomgicplugins-example-hits"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-face-emotion"
+name = "loomgicplugins-face-emotion"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-frame-reader",
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-picture-ops",
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-picture-ops",
+ "loomgicplugins-plugin-sdk",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-frame-reader"
+name = "loomgicplugins-frame-reader"
 version = "0.0.0"
 dependencies = [
  "memmap2",
@@ -720,7 +720,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "loomasplugins-model-cache"
+name = "loomgicplugins-model-cache"
 version = "0.0.0"
 dependencies = [
  "sha2",
@@ -729,51 +729,51 @@ dependencies = [
 ]
 
 [[package]]
-name = "loomasplugins-movement"
+name = "loomgicplugins-movement"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-frame-reader",
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-picture-ops",
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-picture-ops",
+ "loomgicplugins-plugin-sdk",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-music-sync"
+name = "loomgicplugins-music-sync"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
  "rustfft",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-narrator"
+name = "loomgicplugins-narrator"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-on-screen-text"
+name = "loomgicplugins-on-screen-text"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-frame-reader",
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-picture-ops",
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-picture-ops",
+ "loomgicplugins-plugin-sdk",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-onnx-device"
+name = "loomgicplugins-onnx-device"
 version = "0.0.0"
 dependencies = [
  "ort",
@@ -782,62 +782,62 @@ dependencies = [
 ]
 
 [[package]]
-name = "loomasplugins-picture-ops"
+name = "loomgicplugins-picture-ops"
 version = "0.0.0"
 
 [[package]]
-name = "loomasplugins-plugin-sdk"
+name = "loomgicplugins-plugin-sdk"
 version = "0.0.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-sentiment-analysis"
+name = "loomgicplugins-sentiment-analysis"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
  "ort",
  "serde_json",
  "tokenizers",
 ]
 
 [[package]]
-name = "loomasplugins-sound-clean"
+name = "loomgicplugins-sound-clean"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
  "rustfft",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-sound-events"
+name = "loomgicplugins-sound-events"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
- "loomasplugins-work-files",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
+ "loomgicplugins-work-files",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-sound-graph"
+name = "loomgicplugins-sound-graph"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-sound-reader"
+name = "loomgicplugins-sound-reader"
 version = "0.0.0"
 dependencies = [
  "memmap2",
@@ -846,115 +846,115 @@ dependencies = [
 ]
 
 [[package]]
-name = "loomasplugins-sound-volume"
+name = "loomgicplugins-sound-volume"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
  "rustfft",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-speakers"
+name = "loomgicplugins-speakers"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
- "loomasplugins-work-files",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
+ "loomgicplugins-work-files",
  "ort",
  "realfft",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-thumbnail"
+name = "loomgicplugins-thumbnail"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-frame-reader",
- "loomasplugins-plugin-sdk",
- "loomasplugins-work-files",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-work-files",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-video-audio"
+name = "loomgicplugins-video-audio"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-plugin-sdk",
- "loomasplugins-work-files",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-work-files",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-video-upscale"
+name = "loomgicplugins-video-upscale"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-frame-reader",
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-work-files",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-work-files",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-visual-phrases"
+name = "loomgicplugins-visual-phrases"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-appearances",
- "loomasplugins-frame-reader",
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-work-files",
+ "loomgicplugins-appearances",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-work-files",
  "ort",
  "serde_json",
  "tokenizers",
 ]
 
 [[package]]
-name = "loomasplugins-voice-extractor"
+name = "loomgicplugins-voice-extractor"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
- "loomasplugins-work-files",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
+ "loomgicplugins-work-files",
  "ort",
  "realfft",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-voice-tone"
+name = "loomgicplugins-voice-tone"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-model-cache",
- "loomasplugins-onnx-device",
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
  "ort",
  "serde_json",
 ]
 
 [[package]]
-name = "loomasplugins-whisper"
+name = "loomgicplugins-whisper"
 version = "0.0.0"
 dependencies = [
- "loomasplugins-model-cache",
- "loomasplugins-plugin-sdk",
- "loomasplugins-sound-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-sound-reader",
  "serde_json",
  "whisper-rs",
 ]
 
 [[package]]
-name = "loomasplugins-work-files"
+name = "loomgicplugins-work-files"
 version = "0.0.0"
 dependencies = [
  "png",

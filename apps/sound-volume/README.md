@@ -1,6 +1,6 @@
 # sound-volume
 
-How loud a sound is, over time, and in which frequencies. A Loomas plugin written in Rust, so it is one program with nothing to install: it reads mp3, wav, flac, ogg, aac and alac (and the sound of an mp4) by itself.
+How loud a sound is, over time, and in which frequencies. A loomgic plugin written in Rust, so it is one program with nothing to install: it reads mp3, wav, flac, ogg, aac and alac (and the sound of an mp4) by itself.
 
 ## Actions
 
@@ -8,7 +8,7 @@ How loud a sound is, over time, and in which frequencies. A Loomas plugin writte
 
 | Input | |
 |---|---|
-| `audio` | the sound: a stored file as Loomas passes it (an object with an absolute `file`), or a path in text |
+| `audio` | the sound: a stored file as loomgic passes it (an object with an absolute `file`), or a path in text |
 | `windowMs` | how long each window is, 10 to 60000 (default 1000) |
 | `sampleRate` | the rate to listen at, 4000 to 192000; the sound is resampled to it first, and the highest frequency that can be told is half of it (default: the sound's own) |
 | `bands` | split each window into low, mid and high (default `true`) |
@@ -53,7 +53,7 @@ Levels are in **dB relative to full scale**: 0 is the loudest a sound can be, ev
 ## Build
 
 ```sh
-smith build -p sound-volume          # or: cargo build --release -p loomasplugins-sound-volume
+smith build -p sound-volume          # or: cargo build --release -p loomgicplugins-sound-volume
 ```
 
-`plugin.json` starts `dist/cargo/release/loomasplugins-sound-volume` from this folder. Give Loomas the `apps` folder with `--plugins`.
+`plugin.json` starts `dist/cargo/release/loomgicplugins-sound-volume` from this folder. Give loomgic the `apps` folder with `--plugins`.

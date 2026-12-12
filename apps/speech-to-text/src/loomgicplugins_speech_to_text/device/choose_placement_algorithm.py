@@ -1,4 +1,4 @@
-"""Chooses where a speech model runs from what the call asked and what Loomas grants."""
+"""Chooses where a speech model runs from what the call asked and what loomgic grants."""
 
 import re
 from collections.abc import Callable
@@ -27,7 +27,7 @@ def read_device(value: object) -> str:
 
 
 def resolve_device(asked: str, granted: str | None) -> str:
-    """What to run on when the call asked for `asked` and Loomas grants `granted`: a call that left
+    """What to run on when the call asked for `asked` and loomgic grants `granted`: a call that left
     it to `auto` takes the grant, and a call that named a device keeps it. A grant that is not a
     device word is ignored, and with no grant `auto` is the processor."""
     if asked != "auto":

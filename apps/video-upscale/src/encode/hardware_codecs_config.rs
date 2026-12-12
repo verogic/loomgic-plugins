@@ -3,7 +3,7 @@ use super::video_codec_contract::VideoCodec;
 /// The hardware H.264 encoders to try on `os` (a value of `std::env::consts::OS`), best first. Only
 /// `h264_amf` was measured (RX 7900 XT: same quality as `libx264` medium crf 23 at 3 to 4 times the
 /// speed, with 98% less processor time and a file 60% larger, see the research page on the media
-/// pipeline in the Loomas repository). The others use settings that are the usual equivalent and
+/// pipeline in the loomgic repository). The others use settings that are the usual equivalent and
 /// were not measured.
 pub fn hardware_codecs(os: &str) -> Vec<VideoCodec> {
     let nvenc = VideoCodec::new(

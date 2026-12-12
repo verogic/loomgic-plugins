@@ -1,4 +1,4 @@
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 use serde_json::{json, Value};
 
 use super::read_find_options_mapper::read_find_options;

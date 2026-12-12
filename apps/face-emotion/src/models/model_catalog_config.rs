@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// YuNet (2023, MIT, by Shiqi Yu, from the OpenCV model zoo): a face detector that takes a
 /// 640 by 640 picture (blue, green, red, 0 to 255) and gives, at strides 8, 16 and 32, a score,

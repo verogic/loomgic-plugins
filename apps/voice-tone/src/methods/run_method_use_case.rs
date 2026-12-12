@@ -1,5 +1,5 @@
 use serde_json::Value;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use super::measure_tone_use_case::measure_tone;
 

@@ -4,10 +4,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from loomasplugins_speech_to_text.actions import run_action
-from loomasplugins_speech_to_text.serve import Failure
-from loomasplugins_speech_to_text.transcription import transcribe_media
-from loomasplugins_speech_to_text.transcription.transcribe_media_use_case import TranscribeOptions
+from loomgicplugins_speech_to_text.actions import run_action
+from loomgicplugins_speech_to_text.serve import Failure
+from loomgicplugins_speech_to_text.transcription import transcribe_media
+from loomgicplugins_speech_to_text.transcription.transcribe_media_use_case import TranscribeOptions
 
 
 @dataclass

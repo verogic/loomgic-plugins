@@ -7,7 +7,7 @@ mod loudness;
 mod methods;
 mod models;
 
-use loomasplugins_plugin_sdk::serve_stdio;
+use loomgicplugins_plugin_sdk::serve_stdio;
 
 fn main() {
     serve_stdio(methods::run_method);

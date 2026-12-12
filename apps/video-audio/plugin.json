@@ -21,7 +21,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-video-audio"
+    "../../dist/cargo/release/loomgicplugins-video-audio"
   ],
   "timeoutSeconds": 3600,
   "stallSeconds": 300,
@@ -32,7 +32,7 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_FFMPEG"
+      "LOOMGIC_FFMPEG"
     ],
     "run": [
       "ffmpeg"

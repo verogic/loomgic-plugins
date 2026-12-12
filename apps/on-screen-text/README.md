@@ -1,6 +1,6 @@
 # on-screen-text
 
-Reads the **text a video shows**: titles, subtitles burnt into the picture, signs, captions. It says what is written, when it is on the screen and where. A Loomas plugin written in Rust: one program, nothing to install. It uses the PaddleOCR networks, which run on the computer, so the video goes nowhere. The networks are downloaded once, the first time.
+Reads the **text a video shows**: titles, subtitles burnt into the picture, signs, captions. It says what is written, when it is on the screen and where. A loomgic plugin written in Rust: one program, nothing to install. It uses the PaddleOCR networks, which run on the computer, so the video goes nowhere. The networks are downloaded once, the first time.
 
 It is the other half of "media to text": [speech-to-text](../speech-to-text) writes down what is said, and this writes down what is shown.
 
@@ -8,13 +8,13 @@ It is the other half of "media to text": [speech-to-text](../speech-to-text) wri
 
 | Input | |
 |---|---|
-| `media` | the video: a video as `media.open` gives it. Loomas decodes one colour picture a second of it, 960 pixels wide |
+| `media` | the video: a video as `media.open` gives it. loomgic decodes one colour picture a second of it, 960 pixels wide |
 | `language` | the script to read, `latin` by default; see [Scripts](#scripts). One script is read at a time |
 | `detector` | `fast` (default, 2.4 MB) or `accurate` (88 MB); see [Finding the text](#finding-the-text) |
 | `minConfidence` | text read with less confidence than this is left out (default 0.6) |
 | `minChars` | text with fewer letters or digits than this is left out (default 2) |
 | `gapMs` | a text that is not read for longer than this has ended (default 2500) |
-| `device` | `auto` (default: what Loomas grants), `cpu`, `gpu` or `gpu:N` |
+| `device` | `auto` (default: what loomgic grants), `cpu`, `gpu` or `gpu:N` |
 
 It gives:
 
@@ -85,10 +85,10 @@ Each file is checked against a sum before it is used. ONNX Runtime has no binary
 
 | Code | When |
 |---|---|
-| 400 | a param is wrong, or the media is not a video Loomas decoded for this plugin |
+| 400 | a param is wrong, or the media is not a video loomgic decoded for this plugin |
 | 422 | a network or a dictionary could not be read |
 | 503 | a model could not be downloaded (no network the first time) |
 
 ## Install
 
-Nothing to install. The first call downloads the networks it needs into `~/.loomas/models/on-screen-text` (or the folder `LOOMAS_MODELS` names) and checks their sums.
+Nothing to install. The first call downloads the networks it needs into `~/.loomgic/models/on-screen-text` (or the folder `LOOMGIC_MODELS` names) and checks their sums.

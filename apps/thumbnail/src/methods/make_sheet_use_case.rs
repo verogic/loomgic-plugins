@@ -1,6 +1,6 @@
-use loomasplugins_frame_reader::{read_video_region, PixelFormat};
-use loomasplugins_plugin_sdk::{whole_number, Cancel, Failure};
-use loomasplugins_work_files::write_png_file;
+use loomgicplugins_frame_reader::{read_video_region, PixelFormat};
+use loomgicplugins_plugin_sdk::{whole_number, Cancel, Failure};
+use loomgicplugins_work_files::write_png_file;
 use serde_json::{json, Value};
 
 use crate::sheet::{choose_pictures, compose_sheet};
@@ -26,7 +26,7 @@ pub fn make_sheet(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         .ok_or_else(|| {
             Failure::status(
                 400,
-                "media must be a video Loomas decoded for this plugin (it asks for pictures)",
+                "media must be a video loomgic decoded for this plugin (it asks for pictures)",
             )
         })?;
     if video.format != PixelFormat::Rgb24 {
@@ -40,7 +40,7 @@ pub fn make_sheet(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     }
     let work_dir = cancel
         .work_dir()
-        .ok_or_else(|| Failure::status(500, "Loomas gave no work folder to write the sheet in"))?;
+        .ok_or_else(|| Failure::status(500, "loomgic gave no work folder to write the sheet in"))?;
 
     let mut pictures: Vec<&[u8]> = Vec::new();
     let mut times = Vec::new();

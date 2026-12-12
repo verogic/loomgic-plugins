@@ -21,7 +21,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-crisis-moments"
+    "../../dist/cargo/release/loomgicplugins-crisis-moments"
   ],
   "timeoutSeconds": 60,
   "concurrency": 4,

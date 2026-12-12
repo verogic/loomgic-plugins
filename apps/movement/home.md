@@ -1,6 +1,6 @@
 # Find the movements of people
 
-Lists the **movements of the people in a video**: when each starts and ends, what was seen, and which person. It follows the bodies of the people (the keypoints: shoulders, elbows, wrists, hips, knees, ankles), measures how fast the hands and feet move compared with the body, and turns that into a short list of movements. A Loomas plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
+Lists the **movements of the people in a video**: when each starts and ends, what was seen, and which person. It follows the bodies of the people (the keypoints: shoulders, elbows, wrists, hips, knees, ankles), measures how fast the hands and feet move compared with the body, and turns that into a short list of movements. A loomgic plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
 
 It sees **bodies, never faces or names**, and it says **what moved, never what it means**. A fast arm is not an attack, and a person on the ground is not hurt. It was asked for by the crisis-moments work, as one more kind of evidence next to the words and the sounds, and it is useful by itself.
 

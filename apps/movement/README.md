@@ -1,6 +1,6 @@
 # movement
 
-Lists the **movements of the people in a video**: when each starts and ends, what was seen, and which person. It follows the bodies of the people (the keypoints: shoulders, elbows, wrists, hips, knees, ankles), measures how fast the hands and feet move compared with the body, and turns that into a short list of movements. A Loomas plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
+Lists the **movements of the people in a video**: when each starts and ends, what was seen, and which person. It follows the bodies of the people (the keypoints: shoulders, elbows, wrists, hips, knees, ankles), measures how fast the hands and feet move compared with the body, and turns that into a short list of movements. A loomgic plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
 
 It sees **bodies, never faces or names**, and it says **what moved, never what it means**. A fast arm is not an attack, and a person on the ground is not hurt. It was asked for by the [crisis-moments](../crisis-moments) work, as one more kind of evidence next to the words and the sounds, and it is useful by itself.
 
@@ -8,16 +8,16 @@ It sees **bodies, never faces or names**, and it says **what moved, never what i
 
 | Input | |
 |---|---|
-| `media` | the video: a video as `media.open` gives it. Loomas decodes five colour pictures a second of it, 480 pixels wide |
+| `media` | the video: a video as `media.open` gives it. loomgic decodes five colour pictures a second of it, 480 pixels wide |
 | `model` | how the bodies are read: `rtmpose-small` (default), `rtmpose-medium` or `movenet`; see [Choosing a model](#choosing-a-model) |
-| `picturesPerSecond` | how many of the five pictures a second are looked at: `5` (default), `2.5` or `1`. More than 5 is not offered, because the number of pictures is set in the manifest, by what Loomas decodes for this plugin |
+| `picturesPerSecond` | how many of the five pictures a second are looked at: `5` (default), `2.5` or `1`. More than 5 is not offered, because the number of pictures is set in the manifest, by what loomgic decodes for this plugin |
 | `armSpeed`, `legSpeed` | how fast a wrist or an ankle must move to count, in torso lengths a second compared with the body (defaults 4 and 5) |
 | `minConfidence` | movements rated below this are left out (default 0.3) |
 | `gapMs` | movements of the same kind by the same person no further apart than this are one (default 1000) |
 | `minSamples` | a movement seen in fewer pictures than this is left out (default 1; raise it to ignore one-picture blips) |
 | `minPersonScore` | how sure the model must be that it is a person (default 0.5; MoveNet is held to at most 0.25, because it rates people lower) |
 | `maxPeople` | no more people than this are followed in a picture, the surest first (default 8) |
-| `device` | `auto` (default: what Loomas grants), `cpu`, `gpu` or `gpu:N` |
+| `device` | `auto` (default: what loomgic grants), `cpu`, `gpu` or `gpu:N` |
 
 It gives:
 
@@ -93,10 +93,10 @@ Each file is checked against a sum before it is used. Ultralytics YOLO pose (AGP
 
 | Code | When |
 |---|---|
-| 400 | a param is wrong, or the media is not a video Loomas decoded for this plugin |
+| 400 | a param is wrong, or the media is not a video loomgic decoded for this plugin |
 | 422 | a network could not be read, or a model file could not be unpacked |
 | 503 | a model could not be downloaded (no network the first time) |
 
 ## Install
 
-Nothing to install. The first call downloads the model it needs into `~/.loomas/models/movement` (or the folder `LOOMAS_MODELS` names), checks its sum and unpacks it.
+Nothing to install. The first call downloads the model it needs into `~/.loomgic/models/movement` (or the folder `LOOMGIC_MODELS` names), checks its sum and unpacks it.

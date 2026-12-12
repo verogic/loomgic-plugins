@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// A wav2vec2 base model fine-tuned to tell 8 emotions in speech (prithivMLmods
 /// Speech-Emotion-Classification, Apache-2.0), as the 8-bit ONNX file of onnx-community. It takes

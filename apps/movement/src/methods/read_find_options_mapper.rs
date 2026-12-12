@@ -1,5 +1,5 @@
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{number, text, whole_number, Failure};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{number, text, whole_number, Failure};
 use serde_json::Value;
 
 use crate::models::{model_named, MODELS};
@@ -7,7 +7,7 @@ use crate::motion::MotionSettings;
 
 use super::find_options_contract::FindOptions;
 
-/// The pictures Loomas decodes for this plugin each second (see `wants` in the manifest).
+/// The pictures loomgic decodes for this plugin each second (see `wants` in the manifest).
 const DECODED_PER_SECOND: f64 = 5.0;
 
 /// The params of `find` as options: `model` (`rtmpose-small` by default), `device` (`auto`, `cpu`,

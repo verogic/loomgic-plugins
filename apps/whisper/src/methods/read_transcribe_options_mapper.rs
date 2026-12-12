@@ -1,4 +1,4 @@
-use loomasplugins_plugin_sdk::{flag, number, text, whole_number, Failure};
+use loomgicplugins_plugin_sdk::{flag, number, text, whole_number, Failure};
 use serde_json::Value;
 
 use crate::device::DeviceChoice;

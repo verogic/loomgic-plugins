@@ -1,7 +1,7 @@
 /// Where the speech model runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceChoice {
-    /// What Loomas grants, else the graphics card when this build has one.
+    /// What loomgic grants, else the graphics card when this build has one.
     Auto,
     Cpu,
     /// The graphics card with this number (0 when none is named).

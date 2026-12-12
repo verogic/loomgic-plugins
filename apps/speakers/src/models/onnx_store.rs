@@ -4,8 +4,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::Tensor;
-use loomasplugins_onnx_device::{open_session, DeviceChoice, DeviceReport};
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_onnx_device::{open_session, DeviceChoice, DeviceReport};
+use loomgicplugins_plugin_sdk::Failure;
 
 /// The two models this plugin runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

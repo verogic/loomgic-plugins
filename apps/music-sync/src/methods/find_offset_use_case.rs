@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
-use loomasplugins_plugin_sdk::{number, whole_number, Cancel, Failure};
-use loomasplugins_sound_reader::{load_sound_input, Sound};
+use loomgicplugins_plugin_sdk::{number, whole_number, Cancel, Failure};
+use loomgicplugins_sound_reader::{load_sound_input, Sound};
 
 use crate::alignment::{locate_music, AlignmentOptions, Unplaced};
 

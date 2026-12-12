@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use loomasplugins_model_cache::{locate_model, locate_zipped_model, ModelFile};
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_model_cache::{locate_model, locate_zipped_model, ModelFile};
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use super::model_catalog_config::{ModelSpec, Pipeline};
 
@@ -16,7 +16,7 @@ pub struct ModelPaths {
 /// cache). A zip is unpacked once.
 pub fn locate_models(spec: &ModelSpec, cancel: &Cancel) -> Result<ModelPaths, Failure> {
     let progress = |message: &str| cancel.progress(message);
-    let failed = |error: loomasplugins_model_cache::ModelError| {
+    let failed = |error: loomgicplugins_model_cache::ModelError| {
         Failure::status(error.code, error.message).retryable(error.retryable)
     };
     let zipped = |file: &ModelFile| locate_zipped_model("movement", file, "end2end.onnx", progress);

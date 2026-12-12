@@ -13,9 +13,9 @@ const SAMPLE_RATES: std::ops::RangeInclusive<u64> = 4_000..=192_000;
 
 /// Reads the sound an action was given.
 ///
-/// `params.audio` may also be a region Loomas decoded for the plugin (see `read_audio_region`).
+/// `params.audio` may also be a region loomgic decoded for the plugin (see `read_audio_region`).
 ///
-/// `params.audio` is a stored file as Loomas passes it (an object with the absolute path in
+/// `params.audio` is a stored file as loomgic passes it (an object with the absolute path in
 /// `file`), the sound of a video as `media.open` describes it (also an object with `file`), or just
 /// a path in text. `params.sampleRate`, when there is one, is the rate to listen at: the sound is
 /// resampled to it before anything is measured.

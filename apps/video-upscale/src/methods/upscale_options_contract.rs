@@ -1,4 +1,4 @@
-use loomasplugins_onnx_device::DeviceChoice;
+use loomgicplugins_onnx_device::DeviceChoice;
 
 use crate::encode::EncoderChoice;
 use crate::models::ModelSpec;

@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-narrator"
+name = "loomgicplugins-narrator"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -10,4 +10,4 @@ kind = "app"
 
 [dependencies]
 serde_json = "1"
-loomasplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }

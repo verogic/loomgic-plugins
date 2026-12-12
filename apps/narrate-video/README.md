@@ -1,6 +1,6 @@
 # narrate-video
 
-Narrates a video, or a sound with people talking, in one step: who said what, how loud and in what tone, and how their face looked. A Loomas **plugin made of a flow**: it has no program of its own. Its [flow](flow.loom) runs five other plugins, and Loomas runs the flow when a step calls the plugin.
+Narrates a video, or a sound with people talking, in one step: who said what, how loud and in what tone, and how their face looked. A loomgic **plugin made of a flow**: it has no program of its own. Its [flow](flow.loom) runs five other plugins, and loomgic runs the flow when a step calls the plugin.
 
 ```
 Person A asked "What is this doing here?"
@@ -8,7 +8,7 @@ Person B said in a sad voice: "And I wanted to remind myself to ask you to fix i
 Person C said in an angry voice: "Calm down, both of you."
 ```
 
-It needs a Loomas core that runs plugins made of flows (loomas-apps/Loomas#107), and these plugins installed, at the version in `requires` of [plugin.json](plugin.json) or later:
+It needs a loomgic core that runs plugins made of flows (verogic/loomgic#107), and these plugins installed, at the version in `requires` of [plugin.json](plugin.json) or later:
 
 | Plugin | Does |
 |---|---|
@@ -35,7 +35,7 @@ It gives what [narrator](../narrator) gives: `lines` (timed text, one for each s
 
 ## How it works
 
-The flow opens the file. When it has sound, it runs speech-to-text, speakers and voice-tone. When it has a picture, it runs face-emotion. Then narrator joins what they found. A file with no sound gives no lines, because the narrator writes a line for each thing said. To change what it does, edit the flow, or copy it, and make your own plugin with `loomas plugins assemble <flow> --name <name> --version <version>`.
+The flow opens the file. When it has sound, it runs speech-to-text, speakers and voice-tone. When it has a picture, it runs face-emotion. Then narrator joins what they found. A file with no sound gives no lines, because the narrator writes a line for each thing said. To change what it does, edit the flow, or copy it, and make your own plugin with `loomgic plugins assemble <flow> --name <name> --version <version>`.
 
 ## What to expect
 

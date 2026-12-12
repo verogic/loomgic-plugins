@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-sound-graph"
+    "../../dist/cargo/release/loomgicplugins-sound-graph"
   ],
   "timeoutSeconds": 300,
   "concurrency": 4,

@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use loomasplugins_plugin_sdk::{number, whole_number, Failure};
+use loomgicplugins_plugin_sdk::{number, whole_number, Failure};
 
 use crate::timeline::{link_faces, Event, Kind};
 use crate::wording::{describe_line, describe_quiet, face_phrase, movement_clause, name_people, voice_phrase, Said};

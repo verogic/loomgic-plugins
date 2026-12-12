@@ -1,6 +1,6 @@
 # Rate how positive or negative the words are
 
-Says how **positive, neutral or negative** each sentence of a transcript is, with a model that runs on the computer and **no language model**. A Loomas plugin written in Rust: one program, nothing to install. Loomas loads the plugin when a flow calls it; the model is downloaded once, the first time.
+Says how **positive, neutral or negative** each sentence of a transcript is, with a model that runs on the computer and **no language model**. A loomgic plugin written in Rust: one program, nothing to install. loomgic loads the plugin when a flow calls it; the model is downloaded once, the first time.
 
 It rates the **words**. It does not hear the voice, and it does not know what the words mean to the person who said them: read "Be honest about what it cannot do" below before you build on it.
 

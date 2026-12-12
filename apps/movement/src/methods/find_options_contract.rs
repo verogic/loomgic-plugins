@@ -1,4 +1,4 @@
-use loomasplugins_onnx_device::DeviceChoice;
+use loomgicplugins_onnx_device::DeviceChoice;
 
 use crate::models::ModelSpec;
 use crate::motion::MotionSettings;
@@ -8,7 +8,7 @@ use crate::motion::MotionSettings;
 pub struct FindOptions {
     pub model: &'static ModelSpec,
     pub device: DeviceChoice,
-    /// Every how many of the pictures Loomas decodes (five a second) one is looked at.
+    /// Every how many of the pictures loomgic decodes (five a second) one is looked at.
     pub stride: usize,
     pub motion: MotionSettings,
     /// A person counts when the model is at least this sure.

@@ -1,4 +1,4 @@
-use loomasplugins_picture_ops::resize_bilinear;
+use loomgicplugins_picture_ops::resize_bilinear;
 
 /// The side of the square picture the face detector takes.
 pub const SIDE: usize = 640;

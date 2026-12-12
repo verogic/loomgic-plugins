@@ -4,11 +4,11 @@
 schema = 1
 
 [workspace]
-name = "loomasplugins"
+name = "loomgicplugins"
 # npm scope for Node packages
-scope = "@loomasplugins"
+scope = "@loomgicplugins"
 # Go module path prefix for Go projects
-module_prefix = "github.com/loomas-apps/LoomasPlugins"
+module_prefix = "github.com/verogic/loomgic-plugins"
 
 [ci]
 # Pipelines to generate: "github", "azure", "gitlab", or several.
@@ -58,13 +58,13 @@ node = "node-jest"     # ESLint with @monosmith/eslint-config, and Jest
 # depends_on = ["^build", "codegen"]
 
 # Each plugin releases on main as a .loomp package per platform (a Python one is a single "any" package).
-# loomas is private: the pipeline checks Loomas out beside this repository (secret LOOMAS_TOKEN) and the build makes the loomas program from it.
+# loomgic is private: the pipeline checks loomgic out beside this repository (secret LOOMGIC_TOKEN) and the build makes the loomgic program from it.
 [[ci.sibling_repos]]
-repo = "loomas-apps/Loomas"
+repo = "verogic/loomgic"
 ref = "main"
-env = "LOOMAS"
-pre_build = "cargo build --release -p loomas-cli"
-token_secret = "LOOMAS_TOKEN"
+env = "LOOMGIC"
+pre_build = "cargo build --release -p loomgic-cli"
+token_secret = "LOOMGIC_TOKEN"
 
 [release]
 github_releases = true
@@ -166,7 +166,7 @@ platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
 
 [projects.narrate-video.release]
 # A plugin made of a flow: the package holds the flow and the manifest, for every platform. It needs a
-# Loomas core with plugins made of flows (loomas-apps/Loomas#107).
+# loomgic core with plugins made of flows (verogic/loomgic#107).
 build = "sh tools/pack-plugin.sh narrate-video flow"
 install = false
 assets = ["out/narrate-video-*.loomp"]

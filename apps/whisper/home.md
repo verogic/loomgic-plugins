@@ -1,6 +1,6 @@
 # Speech to text (whisper.cpp)
 
-Writes down **what is said** in a video or a sound, with the time each sentence starts and ends, using [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It does the same job as speech-to-text and takes and gives the same things, so a flow can use either. The difference is where it runs: this plugin uses a **graphics card through Vulkan**, from AMD, NVIDIA or Intel, and the processor when there is no card. speech-to-text uses an NVIDIA card or the processor only. A Loomas plugin written in Rust: one program, no Python.
+Writes down **what is said** in a video or a sound, with the time each sentence starts and ends, using [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It does the same job as speech-to-text and takes and gives the same things, so a flow can use either. The difference is where it runs: this plugin uses a **graphics card through Vulkan**, from AMD, NVIDIA or Intel, and the processor when there is no card. speech-to-text uses an NVIDIA card or the processor only. A loomgic plugin written in Rust: one program, no Python.
 
 ## Which model
 

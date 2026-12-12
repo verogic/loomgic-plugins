@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// pyannote segmentation-3.0 (MIT), as the ONNX file of onnx-community. It takes 10 seconds of raw
 /// sound at 16 kHz and gives, for each frame of about 17 ms, the log-probabilities of 7 classes:

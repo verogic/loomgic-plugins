@@ -1,6 +1,6 @@
 # Find speakers
 
-Finds who speaks when in a video, and which voice each one is, with **no language model**. A Loomas plugin written in Rust: one program, nothing to install. Loomas decodes the sound (16 kHz, one channel) and the plugin only listens to it.
+Finds who speaks when in a video, and which voice each one is, with **no language model**. A loomgic plugin written in Rust: one program, nothing to install. loomgic decodes the sound (16 kHz, one channel) and the plugin only listens to it.
 
 Each voice gets an id (`voice-1`, `voice-2`...), a **pattern** (`voice.json`) and a **sample** to listen to. Type a name in a pattern and give the pattern back the next time: the turns of that voice then carry the name, and the pattern learns from the new speech.
 
@@ -32,7 +32,7 @@ Each voice gets an id (`voice-1`, `voice-2`...), a **pattern** (`voice.json`) an
 - **Real calls and meetings** (2026-11-28): 14 recordings of 2 to 6 people, 438 minutes in all. Each gave 2 to 6 voices, where an earlier version gave 19 to 131 (most of them stretches of a second or two of a known person). Two clips under 2 minutes still gave 7 and 14 voices: with so little speech no voice has enough of it to collect the short stretches, so a clip that short needs `maxSpeakers`.
 - **Short speech.** A stretch under one second gets no print of its own. Its frames take the voice of the nearest longer stretch of the same speaker in that window. So a person who only says "yes" once may be put with someone else, or left out.
 - **Speed.** 36 s of sound took 4 s on a laptop processor, including starting the plugin. Most of the time goes on the voice prints (one for each stretch of speech in each window).
-- **The first call downloads the models** (6 MB and 27 MB) and keeps them in `~/.loomas/models/speakers` (or in the folder `LOOMAS_MODELS` names), after checking their size and sha256. Without a network and without the files, the call fails with a 503 and can be tried again.
+- **The first call downloads the models** (6 MB and 27 MB) and keeps them in `~/.loomgic/models/speakers` (or in the folder `LOOMGIC_MODELS` names), after checking their size and sha256. Without a network and without the files, the call fails with a 503 and can be tried again.
 
 ## Licences
 

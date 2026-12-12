@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::Failure;
 
 use crate::models::{ModelSpec, NETWORK_SCALE};
 use crate::tiles::{cut_tile, paste_tile, tiles_along, Placement, TILE_MARGIN};

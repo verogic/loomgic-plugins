@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// A sentiment model the plugin can use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

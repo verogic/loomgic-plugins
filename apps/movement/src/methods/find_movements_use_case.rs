@@ -1,6 +1,6 @@
-use loomasplugins_frame_reader::{read_video_region, PixelFormat};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_frame_reader::{read_video_region, PixelFormat};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use serde_json::{json, Value};
 
 use crate::models::locate_models;
@@ -13,7 +13,7 @@ use super::read_find_options_mapper::read_find_options;
 
 /// The `find` action: the movements of the people in a video, as a list.
 ///
-/// Params: `media` (a video; Loomas decodes five colour pictures a second of it) and the options of
+/// Params: `media` (a video; loomgic decodes five colour pictures a second of it) and the options of
 /// `read_find_options`. It gives `{ movements, people, samples, durationMs, model, device }`. A
 /// movement is `{ startMs, endMs, label, confidence, person, detail }`: what was seen, written as
 /// what moved and never as what it means. `person` is a number for this run only, never an
@@ -30,7 +30,7 @@ pub fn find_movements(params: &Value, cancel: &Cancel) -> Result<Value, Failure>
         .ok_or_else(|| {
             Failure::status(
                 400,
-                "media must be a video Loomas decoded for this plugin (it asks for pictures)",
+                "media must be a video loomgic decoded for this plugin (it asks for pictures)",
             )
         })?;
     if video.format != PixelFormat::Rgb24 {

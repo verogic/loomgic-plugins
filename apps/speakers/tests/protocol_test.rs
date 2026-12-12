@@ -1,6 +1,6 @@
-//! The plugin as Loomas starts it: the handshake, calls that are wrong (which must come back as
+//! The plugin as loomgic starts it: the handshake, calls that are wrong (which must come back as
 //! errors and not results), an action it does not have, and the end. Listening needs the models,
-//! which are downloaded on first use: that is tried by hand with `loomas run` (see the README).
+//! which are downloaded on first use: that is tried by hand with `loomgic run` (see the README).
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use serde_json::{json, Value};
 
 fn talk(messages: &[Value]) -> Vec<Value> {
-    let mut plugin = Command::new(env!("CARGO_BIN_EXE_loomasplugins-speakers"))
+    let mut plugin = Command::new(env!("CARGO_BIN_EXE_loomgicplugins-speakers"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

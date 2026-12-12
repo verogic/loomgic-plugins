@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// How a model finds the keypoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

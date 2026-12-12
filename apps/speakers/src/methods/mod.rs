@@ -1,4 +1,4 @@
-//! The actions Loomas calls: `find`.
+//! The actions loomgic calls: `find`.
 
 mod choose_sample_algorithm;
 mod find_options_contract;

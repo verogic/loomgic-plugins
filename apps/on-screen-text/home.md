@@ -1,6 +1,6 @@
 # Read the text on the screen
 
-Reads the **text a video shows**: titles, subtitles burnt into the picture, signs, captions. It says what is written, when it is on the screen and where. A Loomas plugin written in Rust: one program, nothing to install. It uses the PaddleOCR networks, which run on the computer, so the video goes nowhere. The networks are downloaded once, the first time.
+Reads the **text a video shows**: titles, subtitles burnt into the picture, signs, captions. It says what is written, when it is on the screen and where. A loomgic plugin written in Rust: one program, nothing to install. It uses the PaddleOCR networks, which run on the computer, so the video goes nowhere. The networks are downloaded once, the first time.
 
 It is the other half of "media to text": speech-to-text writes down what is said, and this writes down what is shown.
 

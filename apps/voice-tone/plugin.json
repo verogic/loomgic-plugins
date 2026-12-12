@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-voice-tone"
+    "../../dist/cargo/release/loomgicplugins-voice-tone"
   ],
   "timeoutSeconds": 3600,
   "stallSeconds": 120,
@@ -31,7 +31,7 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
@@ -39,7 +39,7 @@
       "cas-bridge.xethub.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
@@ -63,7 +63,7 @@
               "object",
               "string"
             ],
-            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. Loomas decodes its sound to 16 kHz, one channel.",
+            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 16 kHz, one channel.",
             "x-ui": {
               "group": "everyday"
             }
@@ -283,7 +283,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, a segment has no valid startMs and endMs, or media is missing or not sound Loomas decoded for the plugin."
+          "description": "A param is wrong, a segment has no valid startMs and endMs, or media is missing or not sound loomgic decoded for the plugin."
         },
         {
           "code": 422,

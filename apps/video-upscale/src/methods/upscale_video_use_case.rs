@@ -1,7 +1,7 @@
-use loomasplugins_frame_reader::{read_video_region, PixelFormat, VideoRegion};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
-use loomasplugins_work_files::unique_work_file_name;
+use loomgicplugins_frame_reader::{read_video_region, PixelFormat, VideoRegion};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_work_files::unique_work_file_name;
 use serde_json::{json, Value};
 
 use crate::encode::{
@@ -39,7 +39,7 @@ pub fn upscale_video(params: &Value, cancel: &Cancel) -> Result<Value, Failure> 
         .ok_or_else(|| {
             Failure::status(
                 400,
-                "media must be a video Loomas decoded for this plugin (it asks for pictures)",
+                "media must be a video loomgic decoded for this plugin (it asks for pictures)",
             )
         })?;
     if video.format != PixelFormat::Rgb24 {
@@ -66,7 +66,7 @@ pub fn upscale_video(params: &Value, cancel: &Cancel) -> Result<Value, Failure> 
     let work_dir = cancel.work_dir().ok_or_else(|| {
         Failure::status(
             422,
-            "Loomas gave this plugin no folder to write the video in",
+            "loomgic gave this plugin no folder to write the video in",
         )
     })?;
     let file = locate_model(options.model, cancel)?;
@@ -88,8 +88,8 @@ pub fn upscale_video(params: &Value, cancel: &Cancel) -> Result<Value, Failure> 
         out_height: target_height,
         frame_rate: frame_rate(video.frames.len(), video.start_ms, video.end_ms),
     };
-    let program = ffmpeg_program(std::env::var_os("LOOMAS_FFMPEG"));
-    // A card that was turned off for the run (`LOOMAS_GPU=cpu` or `device: cpu`) has no encoder either.
+    let program = ffmpeg_program(std::env::var_os("LOOMGIC_FFMPEG"));
+    // A card that was turned off for the run (`LOOMGIC_GPU=cpu` or `device: cpu`) has no encoder either.
     let pick = pick_codec(
         options.encoder,
         options.device != DeviceChoice::Cpu,

@@ -1,4 +1,4 @@
-//! The actions Loomas calls: `measure`.
+//! The actions loomgic calls: `measure`.
 
 mod measure_options_contract;
 mod measure_tone_use_case;

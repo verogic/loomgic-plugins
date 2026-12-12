@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-music-sync"
+    "../../dist/cargo/release/loomgicplugins-music-sync"
   ],
   "timeoutSeconds": 600,
   "concurrency": 2,

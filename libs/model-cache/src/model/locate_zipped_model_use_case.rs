@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_member_is_taken_out_whatever_folders_come_before_it_and_a_missing_one_is_refused() {
-        let folder = std::env::temp_dir().join(format!("loomas-zip-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("loomgic-zip-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let archive = folder.join("pack.zip");
         let mut writer = zip::ZipWriter::new(File::create(&archive).unwrap());

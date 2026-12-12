@@ -1,6 +1,6 @@
 # sentiment-analysis
 
-Says how **positive, neutral or negative** each sentence of a transcript is, with a model that runs on the computer and **no language model**. A Loomas plugin written in Rust: one program, nothing to install. Loomas loads the plugin when a flow calls it; the model is downloaded once, the first time.
+Says how **positive, neutral or negative** each sentence of a transcript is, with a model that runs on the computer and **no language model**. A loomgic plugin written in Rust: one program, nothing to install. loomgic loads the plugin when a flow calls it; the model is downloaded once, the first time.
 
 It rates the **words**. It does not hear the voice, and it does not know what the words mean to the person who said them: read "Be honest about what it cannot do" below before you build on it.
 
@@ -10,7 +10,7 @@ It rates the **words**. It does not hear the voice, and it does not know what th
 |---|---|
 | `segments` | the sentences to rate, each with `startMs`, `endMs` and `text`: connect the `sentences` of `speech-to-text` |
 | `model` | `standard` (default, about 136 MB to download) or `full` (about 541 MB, a little more sure of itself) |
-| `device` | `cpu` (default), `auto` (what Loomas grants), `gpu` or `gpu:N`; see the manual page on the graphics card in the Loomas repository |
+| `device` | `cpu` (default), `auto` (what loomgic grants), `gpu` or `gpu:N`; see the manual page on the graphics card in the loomgic repository |
 
 It gives:
 
@@ -57,4 +57,4 @@ Tested on seven sentences (English and Portuguese) on a Windows computer: the cl
 
 ## Install
 
-Nothing to install. The first call downloads the model into `~/.loomas/models/sentiment-analysis` (or the folder `LOOMAS_MODELS` names) and checks its sum.
+Nothing to install. The first call downloads the model into `~/.loomgic/models/sentiment-analysis` (or the folder `LOOMGIC_MODELS` names) and checks its sum.
