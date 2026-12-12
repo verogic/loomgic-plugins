@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from loomasplugins_speech_to_text.actions import run_action
+from loomgicplugins_speech_to_text.actions import run_action
 
 SAMPLE = os.environ.get("LOOMASPLUGINS_SPEECH_SAMPLE")
 

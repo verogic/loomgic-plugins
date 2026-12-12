@@ -69,7 +69,7 @@ python -m venv .venv
 pip install -e apps/speech-to-text
 ```
 
-`plugin.json` starts `python -m loomasplugins_speech_to_text`, so run Loomas from a shell where that `python` is the one with the package (the environment above, activated). In this repository, smith's own `.venv` at the root works the same way.
+`plugin.json` starts `python -m loomgicplugins_speech_to_text`, so run Loomas from a shell where that `python` is the one with the package (the environment above, activated). In this repository, smith's own `.venv` at the root works the same way.
 
 The first call downloads the model (once; it goes to the Hugging Face cache folder of the user) and loads it, which takes a while; later calls in the same run reuse it. Nothing leaves the machine except that download: the recording is never uploaded.
 

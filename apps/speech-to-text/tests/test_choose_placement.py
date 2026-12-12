@@ -5,8 +5,8 @@ import threading
 from typing import Any
 
 import pytest
-from loomasplugins_speech_to_text.actions.run_action_use_case import run_action
-from loomasplugins_speech_to_text.device import (
+from loomgicplugins_speech_to_text.actions.run_action_use_case import run_action
+from loomgicplugins_speech_to_text.device import (
     CPU,
     Placement,
     choose_placement,
@@ -14,7 +14,7 @@ from loomasplugins_speech_to_text.device import (
     read_device,
     resolve_device,
 )
-from loomasplugins_speech_to_text.serve import Call, Failure, serve_lines
+from loomgicplugins_speech_to_text.serve import Call, Failure, serve_lines
 
 
 def test_the_device_words_are_read_in_any_case_and_anything_else_is_a_400() -> None:
@@ -106,7 +106,7 @@ def test_an_action_reads_the_device_of_the_call_and_the_grant_of_loomas(
         chosen.append(kwargs["placement"])
         return {}
 
-    import loomasplugins_speech_to_text.actions.run_action_use_case as module
+    import loomgicplugins_speech_to_text.actions.run_action_use_case as module
 
     monkeypatch.setattr(module, "transcribe_media", fake_transcribe)
     monkeypatch.setattr(module, "read_media", lambda params: ("x.mp3", 0))

@@ -16,7 +16,7 @@
   "command": [
     "python",
     "-m",
-    "loomasplugins_speech_to_text"
+    "loomgicplugins_speech_to_text"
   ],
   "timeoutSeconds": 3600,
   "concurrency": 1,
