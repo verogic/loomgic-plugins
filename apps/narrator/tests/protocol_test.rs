@@ -1,4 +1,4 @@
-//! The plugin as Loomas starts it: the handshake, a good call, a wrong call (which must come back
+//! The plugin as loomgic starts it: the handshake, a good call, a wrong call (which must come back
 //! as an error and not a result), an action it does not have, and the end.
 
 use std::io::{BufRead, BufReader, Write};
@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use serde_json::{json, Value};
 
 fn talk(messages: &[Value]) -> Vec<Value> {
-    let mut plugin = Command::new(env!("CARGO_BIN_EXE_loomasplugins-narrator"))
+    let mut plugin = Command::new(env!("CARGO_BIN_EXE_loomgicplugins-narrator"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

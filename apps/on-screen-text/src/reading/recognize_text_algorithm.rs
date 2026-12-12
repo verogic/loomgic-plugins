@@ -1,4 +1,4 @@
-use loomasplugins_picture_ops::crop_to;
+use loomgicplugins_picture_ops::crop_to;
 
 use super::text_box_contract::TextBox;
 

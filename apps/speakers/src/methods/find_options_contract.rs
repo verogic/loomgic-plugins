@@ -1,4 +1,4 @@
-use loomasplugins_onnx_device::DeviceChoice;
+use loomgicplugins_onnx_device::DeviceChoice;
 
 /// The settings of a `find` call, read and checked.
 #[derive(Debug, Clone, PartialEq)]

@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-music-sync"
+name = "loomgicplugins-music-sync"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -11,5 +11,5 @@ kind = "app"
 [dependencies]
 rustfft = "6"
 serde_json = "1"
-loomasplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
-loomasplugins-sound-reader = { path = "../../libs/sound-reader" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-sound-reader = { path = "../../libs/sound-reader" }

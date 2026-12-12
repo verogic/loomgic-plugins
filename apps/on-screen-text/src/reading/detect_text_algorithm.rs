@@ -1,4 +1,4 @@
-use loomasplugins_picture_ops::resize_bilinear;
+use loomgicplugins_picture_ops::resize_bilinear;
 
 use super::text_box_contract::TextBox;
 

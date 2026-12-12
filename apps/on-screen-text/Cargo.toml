@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-on-screen-text"
+name = "loomgicplugins-on-screen-text"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -11,8 +11,8 @@ kind = "app"
 [dependencies]
 ort = "=2.0.0-rc.15"
 serde_json = "1"
-loomasplugins-frame-reader = { path = "../../libs/frame-reader" }
-loomasplugins-model-cache = { path = "../../libs/model-cache" }
-loomasplugins-onnx-device = { path = "../../libs/onnx-device" }
-loomasplugins-picture-ops = { path = "../../libs/picture-ops" }
-loomasplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-frame-reader = { path = "../../libs/frame-reader" }
+loomgicplugins-model-cache = { path = "../../libs/model-cache" }
+loomgicplugins-onnx-device = { path = "../../libs/onnx-device" }
+loomgicplugins-picture-ops = { path = "../../libs/picture-ops" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }

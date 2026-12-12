@@ -1,4 +1,4 @@
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use serde_json::Value;
 
 use super::analyze_sentiment_use_case::analyze_sentiment;

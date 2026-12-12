@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use loomasplugins_model_cache::locate_model;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_model_cache::locate_model;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use super::model_catalog_config::{SEGMENTATION, VOICE_PRINT};
 

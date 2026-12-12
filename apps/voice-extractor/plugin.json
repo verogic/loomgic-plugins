@@ -19,7 +19,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-voice-extractor"
+    "../../dist/cargo/release/loomgicplugins-voice-extractor"
   ],
   "timeoutSeconds": 1800,
   "stallSeconds": 120,
@@ -30,14 +30,14 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
       "us.aws.cdn.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
@@ -61,7 +61,7 @@
               "object",
               "string"
             ],
-            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. Loomas decodes its sound to 48 kHz, one channel.",
+            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 48 kHz, one channel.",
             "x-ui": {
               "group": "everyday"
             }
@@ -146,7 +146,7 @@
           "voice": {
             "title": "Voice track",
             "type": "object",
-            "description": "The track, described as Loomas describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only.",
+            "description": "The track, described as loomgic describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only.",
             "x-ui": {
               "kind": "sound"
             }
@@ -154,7 +154,7 @@
           "rest": {
             "title": "Everything else",
             "type": "object",
-            "description": "The track, described as Loomas describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only.",
+            "description": "The track, described as loomgic describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only.",
             "x-ui": {
               "kind": "sound",
               "when": {
@@ -295,7 +295,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not sound Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not sound loomgic decoded for the plugin."
         },
         {
           "code": 404,
@@ -307,7 +307,7 @@
         },
         {
           "code": 503,
-          "description": "A model file could not be downloaded (they are fetched once, on first use), or Loomas gave the plugin no place to write the tracks. Trying again may work for the first."
+          "description": "A model file could not be downloaded (they are fetched once, on first use), or loomgic gave the plugin no place to write the tracks. Trying again may work for the first."
         },
         {
           "code": "CANCELLED",

@@ -1,7 +1,7 @@
 use serde_json::{json, Map, Value};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
-use loomasplugins_sound_reader::read_audio_region;
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_sound_reader::read_audio_region;
 
 use crate::emotion::{classify_emotion, device_report, EMOTIONS};
 use crate::loudness::{loudness_class, reference_level, speech_level};
@@ -9,7 +9,7 @@ use crate::models::locate_model;
 
 use super::read_measure_options_mapper::read_measure_options;
 
-/// The rate the model listens at, and the one the manifest asks Loomas to decode to.
+/// The rate the model listens at, and the one the manifest asks loomgic to decode to.
 const RATE: u64 = 16_000;
 
 fn round(value: f64, places: i32) -> f64 {
@@ -49,7 +49,7 @@ pub fn measure_tone(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     let sound = read_audio_region(media)
         .map_err(|error| Failure::status(error.code, error.message))?
         .ok_or_else(|| {
-            Failure::status(400, "media must be sound Loomas decoded for this plugin (it asks for 16 kHz sound)")
+            Failure::status(400, "media must be sound loomgic decoded for this plugin (it asks for 16 kHz sound)")
         })?;
     if u64::from(sound.sample_rate) != RATE {
         return Err(Failure::status(

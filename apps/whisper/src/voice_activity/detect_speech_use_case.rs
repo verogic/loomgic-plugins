@@ -1,5 +1,5 @@
-use loomasplugins_model_cache::locate_model;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_model_cache::locate_model;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use whisper_rs::{WhisperVadContext, WhisperVadContextParams, WhisperVadParams};
 
 use super::vad_model_config::VAD_MODEL;
@@ -116,7 +116,7 @@ mod tests {
     }
 
     /// Downloads the model once (0.9 MB), so it is run by hand:
-    /// `cargo test -p loomasplugins-whisper -- --ignored`. Set `WHISPER_SPEECH_WAV` to a short
+    /// `cargo test -p loomgicplugins-whisper -- --ignored`. Set `WHISPER_SPEECH_WAV` to a short
     /// synthesised spoken clip (16 kHz, 16-bit mono) to check that speech is kept.
     #[test]
     #[ignore = "downloads the voice activity model"]

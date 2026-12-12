@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-on-screen-text"
+    "../../dist/cargo/release/loomgicplugins-on-screen-text"
   ],
   "timeoutSeconds": 3600,
   "stallSeconds": 120,
@@ -31,7 +31,7 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
@@ -39,13 +39,13 @@
       "cdn-lfs.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
     "find": {
       "title": "Find the text on the screen",
-      "description": "Reads the text a video shows and lists each text with when it is on the screen, where it is and how sure the reading is. A text that stays on the screen is one entry, even when one picture reads a letter wrong. Loomas gives it one picture a second, so a text that is on the screen for less than a second can be missed. It reads printed text in lines of one script at a time: pick the script with language. Handwriting, text on a curve or turned on its side, and very small or blurred text are read badly.",
+      "description": "Reads the text a video shows and lists each text with when it is on the screen, where it is and how sure the reading is. A text that stays on the screen is one entry, even when one picture reads a letter wrong. loomgic gives it one picture a second, so a text that is on the screen for less than a second can be missed. It reads printed text in lines of one script at a time: pick the script with language. Handwriting, text on a curve or turned on its side, and very small or blurred text are read badly.",
       "icon": "text",
       "wants": {
         "media": {
@@ -64,7 +64,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a video as media.open gives it, or a stored file. Loomas decodes a colour picture of it every second.",
+            "description": "The video: a video as media.open gives it, or a stored file. loomgic decodes a colour picture of it every second.",
             "x-ui": {
               "group": "everyday"
             }
@@ -164,7 +164,7 @@
               "gpu"
             ],
             "default": "auto",
-            "description": "Where the networks run: auto takes what Loomas grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran.",
+            "description": "Where the networks run: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran.",
             "x-ui": {
               "group": "advanced",
               "enumTitles": {
@@ -335,7 +335,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or the media is not a video Loomas decoded for this plugin."
+          "description": "A param is wrong, or the media is not a video loomgic decoded for this plugin."
         },
         {
           "code": 422,

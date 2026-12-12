@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-sound-volume"
+    "../../dist/cargo/release/loomgicplugins-sound-volume"
   ],
   "timeoutSeconds": 300,
   "concurrency": 4,

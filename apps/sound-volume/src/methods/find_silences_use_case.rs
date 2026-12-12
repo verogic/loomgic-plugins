@@ -1,10 +1,10 @@
 use serde_json::{json, Value};
-use loomasplugins_plugin_sdk::Failure;
-use loomasplugins_sound_reader::load_sound_input;
+use loomgicplugins_plugin_sdk::Failure;
+use loomgicplugins_sound_reader::load_sound_input;
 
 use crate::volume::{find_silences, measure_volume, VolumeOptions};
 
-use loomasplugins_plugin_sdk::{number, whole_number};
+use loomgicplugins_plugin_sdk::{number, whole_number};
 
 /// The `silences` action: the stretches where the sound stays below a level.
 ///

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use loomasplugins_model_cache::locate_model as locate_file;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_model_cache::locate_model as locate_file;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use super::model_catalog_config::YAMNET;
 

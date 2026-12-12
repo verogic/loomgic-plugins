@@ -1,4 +1,4 @@
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 use serde_json::Value;
 
 /// One stretch of speech to rate: where it is and what was said.

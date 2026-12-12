@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 
 use crate::models::ModelSpec;
 

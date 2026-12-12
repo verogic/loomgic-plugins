@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-sound-events"
+    "../../dist/cargo/release/loomgicplugins-sound-events"
   ],
   "timeoutSeconds": 1800,
   "stallSeconds": 120,
@@ -31,14 +31,14 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
       "us.aws.cdn.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
@@ -62,7 +62,7 @@
               "object",
               "string"
             ],
-            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. Loomas decodes its sound to 16 kHz, one channel.",
+            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 16 kHz, one channel.",
             "x-ui": {
               "group": "everyday"
             }
@@ -1359,7 +1359,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not sound Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not sound loomgic decoded for the plugin."
         },
         {
           "code": 404,

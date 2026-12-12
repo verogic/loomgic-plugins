@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::Failure;
 
 use super::emotion_labels_config::EMOTIONS;
 use super::emotion_store::run_emotion_model;

@@ -1,6 +1,6 @@
 # Music sync
 
-Finds where a music starts inside a video's sound, and how much faster or slower the video plays it. A Loomas plugin written in Rust, so it is one program with nothing to install.
+Finds where a music starts inside a video's sound, and how much faster or slower the video plays it. A loomgic plugin written in Rust, so it is one program with nothing to install.
 
 The use it was made for: a video has its music in low quality, you have the same music in good quality. This plugin says how late the good copy has to start to line up with the video; `media.replaceAudio` (with its `offsetMs`, `speed` and `keep`) then makes a new video with the original pictures and the good music.
 

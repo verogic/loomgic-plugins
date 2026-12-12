@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// One model: its name and its file of the pinned commit.
 macro_rules! model {

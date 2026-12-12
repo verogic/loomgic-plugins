@@ -1,6 +1,6 @@
 use serde_json::Value;
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{flag, number, text, whole_number, Failure};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{flag, number, text, whole_number, Failure};
 
 use super::find_options_contract::FindOptions;
 

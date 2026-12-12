@@ -8,7 +8,7 @@ mod methods;
 mod models;
 mod picture;
 
-use loomasplugins_plugin_sdk::serve_stdio;
+use loomgicplugins_plugin_sdk::serve_stdio;
 
 fn main() {
     serve_stdio(methods::run_method);

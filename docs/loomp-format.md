@@ -15,12 +15,12 @@ cat-sounds-0.1.0-windows-x86_64.loomp
   ...                 whatever else the plugin needs to run
 ```
 
-`plugin.json` is always at the root. Its `command` is resolved against the folder the package is unpacked into, so the program and its files are packed where the command says. The file name is only a convention: `<name>-<version>-<platform>.loomp`. The `loomas plugins pack` tool makes a package from a plugin folder (`--program <file>` takes the built program from a build folder, such as `dist/cargo/release/`, and packs it as `bin/<name>` with the packaged `command` pointing there, so the manifest in the repository can keep its development path); a package made by hand that follows this page is just as good.
+`plugin.json` is always at the root. Its `command` is resolved against the folder the package is unpacked into, so the program and its files are packed where the command says. The file name is only a convention: `<name>-<version>-<platform>.loomp`. The `loomgic plugins pack` tool makes a package from a plugin folder (`--program <file>` takes the built program from a build folder, such as `dist/cargo/release/`, and packs it as `bin/<name>` with the packaged `command` pointing there, so the manifest in the repository can keep its development path); a package made by hand that follows this page is just as good.
 
 **Not in the package:**
 
 - *Models and weights.* They are large and have their own licences. A plugin downloads what it needs once, on first use, into a cache, and says so in its README.
-- *Runtimes* (Python, Node...). A plugin written in a language that needs one says so in its README, and `loomas doctor` reports what is missing. The package carries the plugin's own code and libraries, not the language.
+- *Runtimes* (Python, Node...). A plugin written in a language that needs one says so in its README, and `loomgic doctor` reports what is missing. The package carries the plugin's own code and libraries, not the language.
 
 ## `loomp.json`
 
@@ -59,9 +59,9 @@ The list and the files must match exactly: a file without a line, a line without
 
 Only then is it unpacked, into a folder beside the final one and moved into place when it is complete, so a failed install leaves nothing half done.
 
-## Where Loomas puts it
+## Where loomgic puts it
 
-`~/.loomas/plugins/<name>/<version>/`, and the plugin is registered under its name in `~/.loomas/config.json`, so a recipe calls it by that name. Installing the same name and version again replaces it; another version is installed beside it and becomes the registered one. `loomas plugins list` shows what is installed and `loomas plugins remove <name>` deletes it. Install never downloads models: it reports what the README says is needed.
+`~/.loomgic/plugins/<name>/<version>/`, and the plugin is registered under its name in `~/.loomgic/config.json`, so a recipe calls it by that name. Installing the same name and version again replaces it; another version is installed beside it and becomes the registered one. `loomgic plugins list` shows what is installed and `loomgic plugins remove <name>` deletes it. Install never downloads models: it reports what the README says is needed.
 
 ## What this does not do yet
 

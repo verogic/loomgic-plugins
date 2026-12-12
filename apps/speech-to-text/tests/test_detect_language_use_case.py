@@ -32,7 +32,7 @@ def test_the_language_has_its_certainty_and_the_five_most_likely_candidates() ->
     assert [c["language"] for c in answer["candidates"]] == ["pt", "es", "en", "fr", "de"]
     assert answer["candidates"][0] == {"language": "pt", "probability": 0.971}
     assert answer["model"] == "tiny"
-    assert model.calls[0] is samples  # the samples Loomas decoded are used as they are
+    assert model.calls[0] is samples  # the samples loomgic decoded are used as they are
 
 
 def test_a_model_that_cannot_be_loaded_is_a_503_and_unreadable_audio_a_422() -> None:

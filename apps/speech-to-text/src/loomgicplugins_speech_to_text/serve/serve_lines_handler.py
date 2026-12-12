@@ -12,7 +12,7 @@ from .failure_error import Failure
 PROTOCOL = 2
 
 #: What this SDK can do for a plugin: read the sound and the pictures the host decodes, say a
-#: call is alive, and take the device Loomas grants for models.
+#: call is alive, and take the device loomgic grants for models.
 CAPABILITIES: dict[str, Any] = {"wants": {"media": ["audio", "video"]}, "progress": {}, "gpu": {}}
 
 
@@ -26,7 +26,7 @@ class Call(threading.Event):
     ) -> None:
         super().__init__()
         self._notify = notify
-        #: The device word Loomas grants for models (`auto`, `cpu`, `gpu` or `gpu:N`), from `hello`;
+        #: The device word loomgic grants for models (`auto`, `cpu`, `gpu` or `gpu:N`), from `hello`;
         #: `None` when it granted nothing.
         self.granted_device = granted_device
 

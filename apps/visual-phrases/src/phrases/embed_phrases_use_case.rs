@@ -1,5 +1,5 @@
 use tokenizers::Tokenizer;
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 
 use crate::matching::normalize;
 use crate::models::ModelPaths;

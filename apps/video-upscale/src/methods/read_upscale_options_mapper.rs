@@ -1,5 +1,5 @@
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{text, whole_number, Failure};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{text, whole_number, Failure};
 use serde_json::Value;
 
 use crate::encode::EncoderChoice;

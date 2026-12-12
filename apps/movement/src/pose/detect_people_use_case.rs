@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use loomasplugins_onnx_device::{DeviceChoice, DeviceReport};
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_onnx_device::{DeviceChoice, DeviceReport};
+use loomgicplugins_plugin_sdk::Failure;
 use ort::value::Tensor;
 
 use crate::session::with_network;

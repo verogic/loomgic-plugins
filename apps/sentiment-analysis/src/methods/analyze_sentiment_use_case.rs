@@ -1,5 +1,5 @@
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use serde_json::{json, Value};
 use tokenizers::Tokenizer;
 

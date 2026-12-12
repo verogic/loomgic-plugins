@@ -1,6 +1,6 @@
 # speakers
 
-Finds who speaks when in a video, and which voice each one is, with **no language model**. A Loomas plugin written in Rust: one program, nothing to install. Loomas decodes the sound (16 kHz, one channel) and the plugin only listens to it.
+Finds who speaks when in a video, and which voice each one is, with **no language model**. A loomgic plugin written in Rust: one program, nothing to install. loomgic decodes the sound (16 kHz, one channel) and the plugin only listens to it.
 
 Each voice gets an id (`voice-1`, `voice-2`...), a **pattern** (`voice.json`) and a **sample** to listen to. Type a name in a pattern and give the pattern back the next time: the turns of that voice then carry the name, and the pattern learns from the new speech.
 
@@ -30,7 +30,7 @@ A **voice** is one for each voice heard, in the order they first speak:
 
 ```json
 { "voice": "voice-3", "name": "Ryan", "known": true, "similarity": 0.924, "learned": true, "seconds": 6.4,
-  "pattern": { "kind": "loomas-voice", "format": 1, "model": "wespeaker-voxceleb-resnet34-LM",
+  "pattern": { "kind": "loomgic-voice", "format": 1, "model": "wespeaker-voxceleb-resnet34-LM",
                "id": "voice-3", "name": "Ryan", "seconds": 13.8, "print": [0.0123, "... 256 numbers"] },
   "patternFile": { "blob": "sha256:…", "mime": "application/json", "path": "blobs/….json" },
   "sample": { "blob": "sha256:…", "mime": "audio/wav", "path": "blobs/….wav" } }
@@ -68,7 +68,7 @@ A **voice** is one for each voice heard, in the order they first speak:
 - **Real calls and meetings** (2026-11-28): 14 recordings of 2 to 6 people, 438 minutes in all. Each gave 2 to 6 voices, where an earlier version gave 19 to 131 (most of them stretches of a second or two of a known person). Two clips under 2 minutes still gave 7 and 14 voices: with so little speech no voice has enough of it to collect the short stretches, so a clip that short needs `maxSpeakers`.
 - **Short speech.** A stretch under one second gets no print of its own. Its frames take the voice of the nearest longer stretch of the same speaker in that window. So a person who only says "yes" once may be put with someone else, or left out.
 - **Speed.** 36 s of sound took 4 s on a laptop processor, including starting the plugin. Most of the time goes on the voice prints (one for each stretch of speech in each window).
-- **The first call downloads the models** (6 MB and 27 MB) and keeps them in `~/.loomas/models/speakers` (or in the folder `LOOMAS_MODELS` names), after checking their size and sha256. Without a network and without the files, the call fails with a 503 and can be tried again.
+- **The first call downloads the models** (6 MB and 27 MB) and keeps them in `~/.loomgic/models/speakers` (or in the folder `LOOMGIC_MODELS` names), after checking their size and sha256. Without a network and without the files, the call fails with a 503 and can be tried again.
 
 ## How it works
 
@@ -80,8 +80,8 @@ A **voice** is one for each voice heard, in the order they first speak:
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomas plugins check` says there is none yet). What it uses: pyannote segmentation-3.0 is MIT (the ONNX conversion says the same). The WeSpeaker ResNet34 model is **CC-BY-4.0**, by the WeSpeaker project (Wang et al., [arXiv:2210.17016](https://arxiv.org/abs/2210.17016)): any distribution must credit it. ONNX Runtime is MIT. The Rust crates are listed in [docs/licences.md](../../docs/licences.md). The models are **not packaged**: they are downloaded.
+The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: pyannote segmentation-3.0 is MIT (the ONNX conversion says the same). The WeSpeaker ResNet34 model is **CC-BY-4.0**, by the WeSpeaker project (Wang et al., [arXiv:2210.17016](https://arxiv.org/abs/2210.17016)): any distribution must credit it. ONNX Runtime is MIT. The Rust crates are listed in [docs/licences.md](../../docs/licences.md). The models are **not packaged**: they are downloaded.
 
 ## Failures
 
-`400` a param is wrong, a pattern is not one (or comes from another model), or `media` is not sound Loomas decoded for the plugin. `404` a pattern file is not there. `422` a file cannot be read, a model cannot be loaded, or Loomas gave the plugin no folder for the voice files. `503` a model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.
+`400` a param is wrong, a pattern is not one (or comes from another model), or `media` is not sound loomgic decoded for the plugin. `404` a pattern file is not there. `422` a file cannot be read, a model cannot be loaded, or loomgic gave the plugin no folder for the voice files. `503` a model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.

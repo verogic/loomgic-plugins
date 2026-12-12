@@ -1,5 +1,5 @@
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{text, Failure};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{text, Failure};
 use serde_json::Value;
 
 use crate::models::{model_named, MODELS};

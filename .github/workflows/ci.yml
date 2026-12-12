@@ -49,16 +49,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check out loomas-apps/Loomas
+      - name: Check out verogic/loomgic
         uses: actions/checkout@v7
         with:
-          repository: loomas-apps/Loomas
-          path: Loomas
+          repository: verogic/loomgic
+          path: loomgic
           ref: 'main'
-          token: ${{ secrets.LOOMAS_TOKEN }}
-      - name: Export LOOMAS
+          token: ${{ secrets.LOOMGIC_TOKEN }}
+      - name: Export LOOMGIC
         shell: bash
-        run: echo "LOOMAS=$GITHUB_WORKSPACE/Loomas" >> "$GITHUB_ENV"
+        run: echo "LOOMGIC=$GITHUB_WORKSPACE/loomgic" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -92,10 +92,10 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ "monosmith>=3,<4" && SMITH_VERSION=3.9.0 smith --version
           smith --version
-      - name: Build Loomas
+      - name: Build loomgic
         shell: bash
-        working-directory: Loomas
-        run: cargo build --release -p loomas-cli
+        working-directory: loomgic
+        run: cargo build --release -p loomgic-cli
       # smith:slot before-setup
       # smith:slot-end before-setup
       - name: Setup
@@ -164,16 +164,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check out loomas-apps/Loomas
+      - name: Check out verogic/loomgic
         uses: actions/checkout@v7
         with:
-          repository: loomas-apps/Loomas
-          path: Loomas
+          repository: verogic/loomgic
+          path: loomgic
           ref: 'main'
-          token: ${{ secrets.LOOMAS_TOKEN }}
-      - name: Export LOOMAS
+          token: ${{ secrets.LOOMGIC_TOKEN }}
+      - name: Export LOOMGIC
         shell: bash
-        run: echo "LOOMAS=$GITHUB_WORKSPACE/Loomas" >> "$GITHUB_ENV"
+        run: echo "LOOMGIC=$GITHUB_WORKSPACE/loomgic" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -193,10 +193,10 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ "monosmith>=3,<4" && SMITH_VERSION=3.9.0 smith --version
           smith --version
-      - name: Build Loomas
+      - name: Build loomgic
         shell: bash
-        working-directory: Loomas
-        run: cargo build --release -p loomas-cli
+        working-directory: loomgic
+        run: cargo build --release -p loomgic-cli
       - name: Setup
         run: smith ci setup --assets
       - name: Build and upload the release files

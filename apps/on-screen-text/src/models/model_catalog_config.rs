@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// A network that finds where the text is in a picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

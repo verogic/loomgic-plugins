@@ -1,6 +1,6 @@
-use loomasplugins_frame_reader::{read_video_region, PixelFormat};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_frame_reader::{read_video_region, PixelFormat};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use serde_json::{json, Value};
 
 use crate::appearances::{merge_appearances, ReadLine, Reading};
@@ -11,7 +11,7 @@ use super::read_find_options_mapper::read_find_options;
 
 /// The `find` action: the text a video shows.
 ///
-/// Params: `media` (a video; Loomas decodes a colour picture of it each second) and the options of
+/// Params: `media` (a video; loomgic decodes a colour picture of it each second) and the options of
 /// `read_find_options`. It gives `{ texts, samples, durationMs, language, device }`. A text is
 /// `{ startMs, endMs, text, confidence, samples, box }`: what is written, when it is on the screen,
 /// how sure the reading is (0 to 1), in how many pictures it was read and where it is, as shares of
@@ -28,7 +28,7 @@ pub fn find_text(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         .ok_or_else(|| {
             Failure::status(
                 400,
-                "media must be a video Loomas decoded for this plugin (it asks for pictures)",
+                "media must be a video loomgic decoded for this plugin (it asks for pictures)",
             )
         })?;
     if video.format != PixelFormat::Rgb24 {

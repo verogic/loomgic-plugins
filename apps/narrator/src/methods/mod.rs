@@ -1,4 +1,4 @@
-//! The actions Loomas calls: `narrate`.
+//! The actions loomgic calls: `narrate`.
 
 mod narrate_use_case;
 mod read_events_mapper;

@@ -1,4 +1,4 @@
-use loomasplugins_onnx_device::DeviceChoice;
+use loomgicplugins_onnx_device::DeviceChoice;
 
 /// What a call to `extract` asked for, checked and with the defaults filled in.
 #[derive(Debug, Clone, PartialEq)]

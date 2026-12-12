@@ -1,4 +1,4 @@
-use loomasplugins_model_cache::ModelFile;
+use loomgicplugins_model_cache::ModelFile;
 
 /// The Silero voice activity model (MIT) as a ggml file for whisper.cpp, from `ggml-org/whisper-vad`
 /// on Hugging Face, pinned to one commit so the checksum holds. It is 0.9 MB.

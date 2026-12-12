@@ -1,6 +1,6 @@
 # sound-events
 
-Finds the sounds a video has, from the 521 classes of [AudioSet](https://research.google.com/audioset/) (speech, music, cat, meow, dog, bark, siren, door...), with a small neural tagger and **no language model**. A Loomas plugin written in Rust: one program, nothing to install. Loomas decodes the sound (16 kHz, one channel) and the plugin only listens to it.
+Finds the sounds a video has, from the 521 classes of [AudioSet](https://research.google.com/audioset/) (speech, music, cat, meow, dog, bark, siren, door...), with a small neural tagger and **no language model**. A loomgic plugin written in Rust: one program, nothing to install. loomgic decodes the sound (16 kHz, one channel) and the plugin only listens to it.
 
 It is the fast, narrow kind of sound plugin, the counterpart of [coco-objects](../coco-objects) for pictures: cheap on a CPU, good on what it knows, and it knows only the 521 classes. Measured with ONNX Runtime on a laptop CPU, 8 seconds of sound take 11 ms and 70 seconds 65 ms, so an hour of video is a few seconds of listening.
 
@@ -26,7 +26,7 @@ It gives `{ events, frames, durationMs }`. An **event** is
 
 - A sound that goes on is **one** event, from the first frame that heard it to the last. One that stops for longer than `gapMs` and comes back is another.
 - `confidence` is the surest the tagger was in any frame of the event; `frames` is in how many it heard it.
-- `clip` is a WAV file in the result, like the pictures other plugins hand over (the plugin writes it in its work folder with `workFile` and Loomas stores it).
+- `clip` is a WAV file in the result, like the pictures other plugins hand over (the plugin writes it in its work folder with `workFile` and loomgic stores it).
 - The classes overlap: a meow is also *Cat*, *Animal* and *Domestic animals, pets*, and gives an event for each. Name only the ones you want.
 
 ```json
@@ -39,7 +39,7 @@ It gives `{ events, frames, durationMs }`. An **event** is
 - **About half a second.** The tagger scores a frame of about a second every half second, and a sound is heard in every frame it touches. Each frame is taken as the half second round its middle, so an event starts and ends within about half a second of the sound. On a meow that really lasts from 5.0 to 6.15 s it gave 4.6 to 6.0 s.
 - **521 classes** and no more. It tells a meow from a bark, not one cat from another, nor what is said (that is a speech plugin).
 - **A pure tone is not silence to it**: a steady 440 Hz sine was tagged *Alarm*, *Telephone*, *Dial tone* and *Busy signal* for its four seconds. A tagger gives its best guess among the classes it has.
-- **The first call downloads the model** (16 MB) and keeps it in `~/.loomas/models/sound-events` (or in the folder `LOOMAS_MODELS` names), after checking its size and sha256. Without a network and without the file, the call fails with a 503 and can be tried again. The plugin declares the network hosts it uses in `permissions`.
+- **The first call downloads the model** (16 MB) and keeps it in `~/.loomgic/models/sound-events` (or in the folder `LOOMGIC_MODELS` names), after checking its size and sha256. Without a network and without the file, the call fails with a 503 and can be tried again. The plugin declares the network hosts it uses in `permissions`.
 - Whole videos only: it does not declare windows, because a sound that goes on across two windows would be reported twice. A long sound is scored five minutes at a time, so its memory does not grow with the video.
 
 ## How it works
@@ -52,14 +52,14 @@ The model is [YAMNet](https://github.com/tensorflow/models/tree/master/research/
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomas plugins check` says there is none yet). What it uses: YAMNet is Apache-2.0 (the ONNX conversion says the same); ONNX Runtime is MIT; the Rust crates are listed in [docs/licences.md](../../docs/licences.md). The model is **not packaged**: it is downloaded.
+The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: YAMNet is Apache-2.0 (the ONNX conversion says the same); ONNX Runtime is MIT; the Rust crates are listed in [docs/licences.md](../../docs/licences.md). The model is **not packaged**: it is downloaded.
 
 ## Failures
 
-`400` a param is wrong or `media` is not sound Loomas decoded for the plugin, `404` a file is not there, `422` the video has no sound, a file cannot be read, or the model cannot be loaded, `503` the model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.
+`400` a param is wrong or `media` is not sound loomgic decoded for the plugin, `404` a file is not there, `422` the video has no sound, a file cannot be read, or the model cannot be loaded, `503` the model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.
 
 ## Build
 
 ```sh
-smith build -p sound-events          # or: cargo build --release -p loomasplugins-sound-events
+smith build -p sound-events          # or: cargo build --release -p loomgicplugins-sound-events
 ```

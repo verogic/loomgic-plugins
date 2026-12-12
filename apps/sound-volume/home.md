@@ -1,6 +1,6 @@
 # Sound volume
 
-How loud a sound is, over time, and in which frequencies. A Loomas plugin written in Rust, so it is one program with nothing to install: it reads mp3, wav, flac, ogg, aac and alac (and the sound of an mp4) by itself.
+How loud a sound is, over time, and in which frequencies. A loomgic plugin written in Rust, so it is one program with nothing to install: it reads mp3, wav, flac, ogg, aac and alac (and the sound of an mp4) by itself.
 
 ## Notes
 

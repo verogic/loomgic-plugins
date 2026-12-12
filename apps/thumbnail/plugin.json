@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-thumbnail"
+    "../../dist/cargo/release/loomgicplugins-thumbnail"
   ],
   "timeoutSeconds": 600,
   "stallSeconds": 60,
@@ -51,7 +51,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a stored file or a video as media.open gives it, or a path in text. Loomas decodes a grey picture of it every second.",
+            "description": "The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes a grey picture of it every second.",
             "x-ui": {
               "group": "everyday"
             }
@@ -148,7 +148,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 404,
@@ -185,7 +185,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a stored file or a video as media.open gives it, or a path in text. Loomas decodes a colour picture of it every five seconds.",
+            "description": "The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes a colour picture of it every five seconds.",
             "x-ui": {
               "group": "everyday"
             }
@@ -307,7 +307,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 404,

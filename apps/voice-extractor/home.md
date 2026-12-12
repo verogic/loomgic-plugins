@@ -1,6 +1,6 @@
 # Voice extractor
 
-Splits the sound of a video into **the voice** and **the rest**, with [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), a speech-enhancement network. A Loomas plugin written in Rust: one program, nothing to install. Loomas decodes the sound (48 kHz, one channel) and the plugin gives back two tracks that the next plugin can read as they are: the speech plugin on the voice, the sound plugin on the rest.
+Splits the sound of a video into **the voice** and **the rest**, with [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), a speech-enhancement network. A loomgic plugin written in Rust: one program, nothing to install. loomgic decodes the sound (48 kHz, one channel) and the plugin gives back two tracks that the next plugin can read as they are: the speech plugin on the voice, the sound plugin on the rest.
 
 **Read "What to know" before putting it in front of speech-to-text.** On the tests made so far it does not reliably make transcription better.
 
@@ -19,9 +19,9 @@ Splits the sound of a video into **the voice** and **the rest**, with [DeepFilte
 - **It alters clean speech.** Given a clean recording it still changes it: measured against the clean speech, the recording scores 71 dB (SI-SDR; rounding only) before and 12 dB after, which is why `tiny` hears more mistakes in the voice of a clean video.
 - **It does not separate talkers.** A competing voice is a voice to it.
 - **Speed and memory.** The network is small (8.6 MB), and the work is the transform and the network on the frames: a clip of 8 s took 0.11 s in a Python version of the same processing. The sound is done 30 s at a time, with 2 s of margin each side, so memory does not grow with the video; the input and the tracks are held whole in memory (an hour of sound is about 700 MB of input at 48 kHz, plus the tracks; not measured).
-- **The first call downloads the model** (8.6 MB and 127 kB) and keeps it in `~/.loomas/models/voice-extractor` (or in the folder `LOOMAS_MODELS` names), after checking their size and sha256. Without a network and without the files, the call fails with a 503 and can be tried again. The plugin declares the network hosts it uses in `permissions`.
+- **The first call downloads the model** (8.6 MB and 127 kB) and keeps it in `~/.loomgic/models/voice-extractor` (or in the folder `LOOMGIC_MODELS` names), after checking their size and sha256. Without a network and without the files, the call fails with a 503 and can be tried again. The plugin declares the network hosts it uses in `permissions`.
 - Whole videos only, for now: the plugin does not declare windows. A windowed plugin after it (the speech plugin) is still run window by window over the voice track.
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomas plugins check` says there is none yet). What it uses: DeepFilterNet is Apache-2.0 or MIT (the ONNX conversion is published under MIT); ONNX Runtime is MIT; the Rust crates (`realfft` and `rustfft` for the transform) are listed in docs/licences.md. The model is **not packaged**: it is downloaded.
+The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: DeepFilterNet is Apache-2.0 or MIT (the ONNX conversion is published under MIT); ONNX Runtime is MIT; the Rust crates (`realfft` and `rustfft` for the transform) are listed in docs/licences.md. The model is **not packaged**: it is downloaded.

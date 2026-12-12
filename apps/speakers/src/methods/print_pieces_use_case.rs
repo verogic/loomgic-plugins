@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use crate::cluster::{frame_middle, Piece};
 use crate::segment::{Window, FRAME_STEP, RATE};

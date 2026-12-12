@@ -1,11 +1,11 @@
 use serde_json::{json, Value};
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 
 use crate::models::VOICE_PRINT_MODEL;
 use crate::voiceprint::{unit, PRINT_SIZE};
 
 /// What a voice pattern file says it is.
-pub const PATTERN_KIND: &str = "loomas-voice";
+pub const PATTERN_KIND: &str = "loomgic-voice";
 /// The version of the pattern file. A reader refuses one it does not know.
 pub const PATTERN_FORMAT: u64 = 1;
 

@@ -1,8 +1,8 @@
 use serde_json::{json, Value};
-use loomasplugins_onnx_device::DeviceChoice;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
-use loomasplugins_sound_reader::read_audio_region;
-use loomasplugins_work_files::{unique_work_file_name, write_wav_file};
+use loomgicplugins_onnx_device::DeviceChoice;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_sound_reader::read_audio_region;
+use loomgicplugins_work_files::{unique_work_file_name, write_wav_file};
 
 use crate::cluster::{build_turns, cluster_voices};
 use crate::models::{device_report, locate_models};
@@ -79,7 +79,7 @@ pub fn find_speakers(params: &Value, cancel: &Cancel) -> Result<Value, Failure> 
     let sound = read_audio_region(media)
         .map_err(|error| Failure::status(error.code, error.message))?
         .ok_or_else(|| {
-            Failure::status(400, "media must be sound Loomas decoded for this plugin (it asks for 16 kHz sound)")
+            Failure::status(400, "media must be sound loomgic decoded for this plugin (it asks for 16 kHz sound)")
         })?;
     if sound.sample_rate != RATE {
         return Err(Failure::status(
@@ -89,7 +89,7 @@ pub fn find_speakers(params: &Value, cancel: &Cancel) -> Result<Value, Failure> 
     }
     let work_dir = if options.files {
         Some(cancel.work_dir().ok_or_else(|| {
-            Failure::status(422, "Loomas gave this plugin no folder to write the voice files in")
+            Failure::status(422, "loomgic gave this plugin no folder to write the voice files in")
         })?)
     } else {
         None

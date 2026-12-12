@@ -1,10 +1,10 @@
 use serde_json::{json, Value};
-use loomasplugins_plugin_sdk::Failure;
-use loomasplugins_sound_reader::load_sound_input;
+use loomgicplugins_plugin_sdk::Failure;
+use loomgicplugins_sound_reader::load_sound_input;
 
 use crate::volume::{measure_volume, summarise_volume, BandEdges, VolumeOptions};
 
-use loomasplugins_plugin_sdk::{flag, number, whole_number};
+use loomgicplugins_plugin_sdk::{flag, number, whole_number};
 
 /// The `map` action: the level of the sound, window by window, with the low, mid and high bands.
 ///

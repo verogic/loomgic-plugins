@@ -2,7 +2,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 
-use loomasplugins_plugin_sdk::Failure;
+use loomgicplugins_plugin_sdk::Failure;
 
 use super::encoder_settings_contract::EncoderSettings;
 use super::ffmpeg_arguments_algorithm::ffmpeg_arguments;
@@ -33,7 +33,7 @@ impl Encoder {
                 Failure::status(
                     422,
                     format!(
-                        "FFmpeg could not be started from {}: {error}. Install it or set LOOMAS_FFMPEG",
+                        "FFmpeg could not be started from {}: {error}. Install it or set LOOMGIC_FFMPEG",
                         program.display()
                     ),
                 )

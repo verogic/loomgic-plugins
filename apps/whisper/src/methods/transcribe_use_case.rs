@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
-use loomasplugins_model_cache::locate_model;
-use loomasplugins_plugin_sdk::{Cancel, Failure};
-use loomasplugins_sound_reader::read_audio_region;
+use loomgicplugins_model_cache::locate_model;
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_sound_reader::read_audio_region;
 use serde_json::{json, Value};
 use whisper_rs::{FullParams, SamplingStrategy};
 
@@ -36,7 +36,7 @@ fn failed(message: impl Into<String>) -> Failure {
 /// The `transcribe` action: the sentences said in a video or a sound, with the time each starts and
 /// ends, in the shape of the speech-to-text plugin.
 ///
-/// Params: `media` (sound Loomas decoded at 16 kHz), and optional `model` (default `base`),
+/// Params: `media` (sound loomgic decoded at 16 kHz), and optional `model` (default `base`),
 /// `language` (a code; found out when left out), `words`, `skipSilence`, `beamSize` (1 to 10,
 /// default 5) and `device` (`auto`, `cpu`, `gpu`, `gpu:N`). It gives `{ language, durationMs,
 /// model, text, sentences, device }`. Fails with 400 for a wrong param, with the code of the model
@@ -51,7 +51,7 @@ pub fn transcribe(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         .ok_or_else(|| {
             Failure::status(
                 400,
-                "media must be sound Loomas decoded for this plugin (it asks for 16 kHz sound)",
+                "media must be sound loomgic decoded for this plugin (it asks for 16 kHz sound)",
             )
         })?;
     if sound.sample_rate != RATE {

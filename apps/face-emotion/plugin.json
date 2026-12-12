@@ -19,7 +19,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-face-emotion"
+    "../../dist/cargo/release/loomgicplugins-face-emotion"
   ],
   "timeoutSeconds": 3600,
   "stallSeconds": 120,
@@ -30,7 +30,7 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
@@ -38,7 +38,7 @@
       "cas-bridge.xethub.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
@@ -63,7 +63,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a video as media.open gives it. Loomas decodes two colour pictures a second of it, 640 pixels wide.",
+            "description": "The video: a video as media.open gives it. loomgic decodes two colour pictures a second of it, 640 pixels wide.",
             "x-ui": {
               "group": "everyday"
             }
@@ -124,7 +124,7 @@
               "gpu"
             ],
             "default": "auto",
-            "description": "Where the models run: auto (the default: what Loomas grants), cpu, or gpu. A card that cannot be used falls back to the processor; the result says what ran.",
+            "description": "Where the models run: auto (the default: what loomgic grants), cpu, or gpu. A card that cannot be used falls back to the processor; the result says what ran.",
             "x-ui": {
               "group": "advanced",
               "enumTitles": {
@@ -278,7 +278,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 422,

@@ -16,7 +16,7 @@ def run_action(action: str, params: dict[str, Any], cancel: threading.Event) -> 
 
     Params: `media` (a video or a sound), `model` (default `tiny`), `language` (default: found out),
     `skipSilence` (default false), `beamSize` (default 5) and `device` (default `auto`: what
-    Loomas grants). Runs `detectLanguage`: which language
+    loomgic grants). Runs `detectLanguage`: which language
     is spoken, from `media` and `model` (default `tiny`).
     """
     if action == "transcribe":
@@ -42,7 +42,7 @@ def run_action(action: str, params: dict[str, Any], cancel: threading.Event) -> 
 
 
 def _placement(params: dict[str, Any], cancel: threading.Event) -> Placement:
-    """Where to run: what the call asked (`device`, default `auto`) and what Loomas grants."""
+    """Where to run: what the call asked (`device`, default `auto`) and what loomgic grants."""
     return choose_placement(
         read_device(params.get("device")), getattr(cancel, "granted_device", None)
     )

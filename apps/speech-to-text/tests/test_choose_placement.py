@@ -1,4 +1,4 @@
-"""Where a speech model runs: what the call asks, what Loomas grants, what the library has."""
+"""Where a speech model runs: what the call asks, what loomgic grants, what the library has."""
 
 import json
 import threading
@@ -97,7 +97,7 @@ def test_a_hello_without_a_grant_leaves_the_device_unset() -> None:
     assert Call().granted_device is None
 
 
-def test_an_action_reads_the_device_of_the_call_and_the_grant_of_loomas(
+def test_an_action_reads_the_device_of_the_call_and_the_grant_of_loomgic(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     chosen: list[Placement] = []

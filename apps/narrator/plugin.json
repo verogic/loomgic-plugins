@@ -20,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-narrator"
+    "../../dist/cargo/release/loomgicplugins-narrator"
   ],
   "timeoutSeconds": 300,
   "stallSeconds": 60,

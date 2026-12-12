@@ -77,7 +77,7 @@ mod tests {
             .or_else(|_| std::env::var("HOME"))
             .ok()?;
         Tokenizer::from_file(
-            PathBuf::from(home).join(".loomas/models/sentiment-analysis/tokenizer.json"),
+            PathBuf::from(home).join(".loomgic/models/sentiment-analysis/tokenizer.json"),
         )
         .ok()
     }

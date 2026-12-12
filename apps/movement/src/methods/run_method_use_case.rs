@@ -1,4 +1,4 @@
-use loomasplugins_plugin_sdk::{Cancel, Failure};
+use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use serde_json::Value;
 
 use super::find_movements_use_case::find_movements;

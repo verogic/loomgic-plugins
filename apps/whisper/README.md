@@ -1,12 +1,12 @@
 # whisper
 
-Writes down **what is said** in a video or a sound, with the time each sentence starts and ends, using [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It does the same job as [speech-to-text](../speech-to-text) and takes and gives the same things, so a flow can use either. The difference is where it runs: this plugin uses a **graphics card through Vulkan**, from AMD, NVIDIA or Intel, and the processor when there is no card. speech-to-text uses an NVIDIA card or the processor only. A Loomas plugin written in Rust: one program, no Python.
+Writes down **what is said** in a video or a sound, with the time each sentence starts and ends, using [whisper.cpp](https://github.com/ggml-org/whisper.cpp). It does the same job as [speech-to-text](../speech-to-text) and takes and gives the same things, so a flow can use either. The difference is where it runs: this plugin uses a **graphics card through Vulkan**, from AMD, NVIDIA or Intel, and the processor when there is no card. speech-to-text uses an NVIDIA card or the processor only. A loomgic plugin written in Rust: one program, no Python.
 
 ## `transcribe`
 
 | Input | Read |
 |---|---|
-| `media` | the video or the sound (Loomas decodes it at 16 kHz for the plugin) |
+| `media` | the video or the sound (loomgic decodes it at 16 kHz for the plugin) |
 | `model` | `tiny`, `base`, `small`, `medium` (each also as `.en`, English only), `large-v3` or `large-v3-turbo` (default `base`). Downloaded once, on first use |
 | `language` | the language spoken, as a code (`pt`, `en`...); found out from the sound when it is left out |
 | `words` | give each sentence its words, with their times and confidence (default false) |
@@ -16,7 +16,7 @@ Writes down **what is said** in a video or a sound, with the time each sentence 
 | `noSpeechThreshold`, `logprobThreshold` | a sentence the model thinks is silence more often than the first (default 0.6) and whose words have a mean log probability under the second (default -1) is left out |
 | `beamSize` | how many alternatives are weighed, 1 to 10 (default 5) |
 | `prompt` | names or words to expect, such as ones the model gets wrong ("daygic, Ana Souza"), given to Whisper as its initial prompt (at most 600 characters; none by default) |
-| `device` | `auto` (what Loomas grants, else the first card), `cpu` or `gpu` |
+| `device` | `auto` (what loomgic grants, else the first card), `cpu` or `gpu` |
 
 It gives `{ language, durationMs, model, text, sentences, device }`. A sentence is `{ startMs, endMs, text, confidence }`, with `words` when asked. Its end is always after its start, so the sentences can go straight to [voice-tone](../voice-tone). `device` says what ran: `cpu` or `vulkan:N`, and in `fallback` why a card asked for was not used.
 
@@ -33,7 +33,7 @@ Whisper writes words in silence and in noise ("Thank you.", "Subtitles by..."). 
 2. Each window is heard on its own (no text carried from the window before), blank starts are suppressed, and so are tags such as `[Music]`.
 3. A sentence the model thinks is silence and whose words it is unsure of is left out, as Whisper itself does.
 
-`cargo test -p loomasplugins-whisper -- --ignored` downloads the Silero model and checks that silence, noise at -50 and -30 dBFS and a 440 Hz tone are not speech. With `WHISPER_SPEECH_WAV` set to a short synthesised spoken clip (16 kHz, 16-bit mono), it also checks that the clip at -37 dBFS, between noise at -50 dBFS, is kept.
+`cargo test -p loomgicplugins-whisper -- --ignored` downloads the Silero model and checks that silence, noise at -50 and -30 dBFS and a 440 Hz tone are not speech. With `WHISPER_SPEECH_WAV` set to a short synthesised spoken clip (16 kHz, 16-bit mono), it also checks that the clip at -37 dBFS, between noise at -50 dBFS, is kept.
 
 ## Which model
 
@@ -52,7 +52,7 @@ So, for a language other than English or for speech over noise, use `large-v3-tu
 
 ## Building
 
-The processor build is a normal `cargo build --release -p loomasplugins-whisper`. It needs CMake, a C++ compiler and libclang (on Windows, LLVM: `winget install LLVM.LLVM`, then `LIBCLANG_PATH` set to its `bin` folder). On Windows, `.cargo/config.toml` gives CMake the toolchain file `tools/whisper-msvc.cmake`: without it, the `cmake` crate compiles whisper.cpp with no optimisation, and it runs about ten times slower.
+The processor build is a normal `cargo build --release -p loomgicplugins-whisper`. It needs CMake, a C++ compiler and libclang (on Windows, LLVM: `winget install LLVM.LLVM`, then `LIBCLANG_PATH` set to its `bin` folder). On Windows, `.cargo/config.toml` gives CMake the toolchain file `tools/whisper-msvc.cmake`: without it, the `cmake` crate compiles whisper.cpp with no optimisation, and it runs about ten times slower.
 
 The graphics card build needs the Vulkan SDK too (`winget install KhronosGroup.VulkanSDK`). Make it with:
 

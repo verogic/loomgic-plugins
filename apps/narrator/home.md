@@ -1,6 +1,6 @@
 # Narrator
 
-Writes what other plugins found in a video as a **timeline of plain sentences**: who said what, how they said it (loud, quiet, the emotion of the voice), how their face looked, what moved, and what was in view. **No model of any kind**: the narrator only joins the findings by time and fills templates, so the same findings always give the same text. A Loomas plugin written in Rust: one program, nothing to install, nothing to download.
+Writes what other plugins found in a video as a **timeline of plain sentences**: who said what, how they said it (loud, quiet, the emotion of the voice), how their face looked, what moved, and what was in view. **No model of any kind**: the narrator only joins the findings by time and fills templates, so the same findings always give the same text. A loomgic plugin written in Rust: one program, nothing to install, nothing to download.
 
 ```
 Person A asked in a sad voice: "What is this doing here?"
