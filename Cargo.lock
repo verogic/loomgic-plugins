@@ -740,6 +740,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "loomgicplugins-motion-capture"
+version = "0.0.0"
+dependencies = [
+ "loomgicplugins-body-pose",
+ "loomgicplugins-frame-reader",
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-plugin-sdk",
+ "loomgicplugins-work-files",
+ "ort",
+ "serde_json",
+]
+
+[[package]]
 name = "loomgicplugins-movement"
 version = "0.0.0"
 dependencies = [

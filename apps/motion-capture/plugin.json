@@ -1,0 +1,472 @@
+{
+  "name": "motion-capture",
+  "version": "0.1.0",
+  "title": "Capture the motion of a person",
+  "description": "Turns a person in an ordinary video into a 3D animation: a skeleton as GLB and BVH files, or your own rigged model animated. One camera is enough: AI reads the keypoints of the body (and the feet and hands), and the depth is worked out from the lengths of the bones. It reads bodies, never faces or names.",
+  "category": "seen",
+  "tags": [
+    "pose",
+    "3d",
+    "animation",
+    "mocap"
+  ],
+  "home": "home.md",
+  "protocol": 2,
+  "platforms": [
+    "windows-x86_64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64"
+  ],
+  "effect": "pure",
+  "command": [
+    "../../dist/cargo/release/loomgicplugins-motion-capture"
+  ],
+  "timeoutSeconds": 7200,
+  "stallSeconds": 300,
+  "concurrency": 1,
+  "requirements": {
+    "cpu": 2,
+    "memoryMb": 2000
+  },
+  "permissions": {
+    "env": [
+      "LOOMGIC_MODELS"
+    ],
+    "network": [
+      "huggingface.co",
+      "us.aws.cdn.hf.co",
+      "cdn-lfs.hf.co",
+      "download.openmmlab.com"
+    ],
+    "write": [
+      "~/.loomgic/models"
+    ]
+  },
+  "actions": {
+    "capture": {
+      "title": "Capture the motion",
+      "description": "Reads the main person in a video (the one seen longest) and gives their motion as a 3D animation. It finds the keypoints of the body in every picture (the feet with body-feet, the fingers with whole-body), fills short gaps and smooths them, lifts them into 3D from the lengths of the bones (a person of the given height, seen by one camera), turns them into the rotations of a Mixamo-style skeleton, and keeps a planted foot still on the floor. It gives a GLB on a simple body, a BVH, and with model3d your own model animated. needsDetail says where the person was hard to read, so a flow can make that stretch clearer and run it again with enhanced. Limits: a camera that pans or zooms is not taken out (the body is right, the path over the floor is not); a joint hidden for long is held; depth can flip for a bone that points at the camera.",
+      "icon": "person",
+      "wants": {
+        "media": {
+          "media": "video",
+          "format": "rgb24",
+          "width": 480,
+          "everyMs": 50
+        },
+        "enhanced": {
+          "media": "video",
+          "format": "rgb24",
+          "width": 960,
+          "everyMs": 50
+        }
+      },
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "title": "Video",
+            "type": [
+              "object",
+              "string"
+            ],
+            "description": "The video of the person: a video as media.open gives it, or a stored file. loomgic decodes twenty colour pictures a second of it, 480 pixels wide.",
+            "x-ui": {
+              "group": "everyday"
+            }
+          },
+          "detail": {
+            "title": "How much of the body",
+            "type": "string",
+            "enum": [
+              "body",
+              "body-feet",
+              "whole-body"
+            ],
+            "default": "body-feet",
+            "description": "body: 17 keypoints (head, arms, legs); the feet stay flat. body-feet: 26 keypoints with the heels and the toes, so the feet turn. whole-body: the body, the feet and 21 points of each hand, so the fingers move (slower; the hands need the person close to the camera or a clearer copy).",
+            "x-ui": {
+              "group": "everyday",
+              "enumTitles": {
+                "body": "Body (17 points)",
+                "body-feet": "Body and feet (26 points)",
+                "whole-body": "Body, feet and hands"
+              }
+            }
+          },
+          "model3d": {
+            "title": "Model to animate",
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "A rigged model as a .glb file (glTF 2.0 with everything inside). Its bones are found by their Mixamo names (any prefix), by a VRM humanoid, or by boneMapping. It may stand in a T-pose or an A-pose and face any way. Leave it out for a simple body.",
+            "x-ui": {
+              "group": "everyday",
+              "kind": "file"
+            }
+          },
+          "height": {
+            "title": "Height of the person",
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 2.5,
+            "default": 1.7,
+            "description": "In metres. The bones are sized from it, and the depth of each joint is worked out from their lengths, so a closer guess gives a better animation.",
+            "x-ui": {
+              "group": "everyday",
+              "unit": "m"
+            }
+          },
+          "quality": {
+            "title": "Pose networks",
+            "type": "string",
+            "enum": [
+              "small",
+              "medium"
+            ],
+            "default": "medium",
+            "description": "medium: the most exact keypoints (about 145 MB to download). small: about three times faster and a little less exact (about 40 MB).",
+            "x-ui": {
+              "group": "advanced",
+              "enumTitles": {
+                "small": "Small: faster",
+                "medium": "Medium: most exact"
+              }
+            }
+          },
+          "enhanced": {
+            "title": "Clearer copy",
+            "type": [
+              "object",
+              "string",
+              "null"
+            ],
+            "description": "A clearer copy of one stretch of the video (from video-upscale, for example), read in place of the video there. The flow 'capture motion, clearer where needed' fills it from needsDetail.",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "enhancedFromMs": {
+            "title": "Clearer copy starts at",
+            "type": "integer",
+            "description": "Where the clearer copy starts in the video, in milliseconds.",
+            "minimum": 0,
+            "maximum": 86400000,
+            "default": 0,
+            "x-ui": {
+              "group": "advanced",
+              "unit": "ms"
+            }
+          },
+          "boneMapping": {
+            "title": "Bone names",
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Our joint names to the model's node names, when the names do not say: {\"Hips\": \"pelvis\", \"LeftArm\": \"upperarm_l\"}. Our names are the Mixamo ones (Hips, Spine, Chest, Neck, Head, LeftShoulder, LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase, LeftHandIndex1 and so on).",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "minPersonScore": {
+            "title": "Least sure a person is",
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 1,
+            "default": 0.5,
+            "description": "A person counts when the detector is at least this sure of them.",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "maxPeople": {
+            "title": "Most people read",
+            "type": "integer",
+            "description": "No more people than this are read in a picture, the surest first. Only the person seen longest is animated.",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 4,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "device": {
+            "title": "Run on",
+            "type": "string",
+            "enum": [
+              "auto",
+              "cpu",
+              "gpu"
+            ],
+            "default": "auto",
+            "description": "Where the networks run: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card.",
+            "x-ui": {
+              "group": "advanced",
+              "enumTitles": {
+                "auto": "Automatic",
+                "cpu": "Processor",
+                "gpu": "Graphics card"
+              },
+              "type": "device"
+            }
+          }
+        },
+        "required": [
+          "media"
+        ]
+      },
+      "outputs": {
+        "type": "object",
+        "properties": {
+          "animation": {
+            "title": "Animation (GLB)",
+            "type": "object",
+            "description": "The motion on a simple body of boxes, as a GLB with one animation: opens in any glTF viewer or 3D tool.",
+            "properties": {
+              "blob": {
+                "title": "Stored file",
+                "type": "string"
+              },
+              "mime": {
+                "title": "Type of file",
+                "type": "string"
+              },
+              "path": {
+                "title": "Path",
+                "type": "string"
+              },
+              "bytes": {
+                "title": "Size in bytes",
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "blob",
+              "mime",
+              "path",
+              "bytes"
+            ]
+          },
+          "bvh": {
+            "title": "Animation (BVH)",
+            "type": "object",
+            "description": "The same motion as a BVH file (centimetres, Y up), for Blender, MotionBuilder and other animation tools.",
+            "properties": {
+              "blob": {
+                "title": "Stored file",
+                "type": "string"
+              },
+              "mime": {
+                "title": "Type of file",
+                "type": "string"
+              },
+              "path": {
+                "title": "Path",
+                "type": "string"
+              },
+              "bytes": {
+                "title": "Size in bytes",
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "blob",
+              "mime",
+              "path",
+              "bytes"
+            ]
+          },
+          "model": {
+            "title": "Model animated",
+            "type": "object",
+            "description": "The given model with the motion as its animation (its own animations replaced). Only when model3d was given.",
+            "properties": {
+              "blob": {
+                "title": "Stored file",
+                "type": "string"
+              },
+              "mime": {
+                "title": "Type of file",
+                "type": "string"
+              },
+              "path": {
+                "title": "Path",
+                "type": "string"
+              },
+              "bytes": {
+                "title": "Size in bytes",
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "blob",
+              "mime",
+              "path",
+              "bytes"
+            ]
+          },
+          "person": {
+            "title": "Person",
+            "type": "integer",
+            "description": "The number of the person animated, for this run only (never an identity)."
+          },
+          "people": {
+            "title": "People followed",
+            "type": "integer",
+            "minimum": 0
+          },
+          "pictures": {
+            "title": "Pictures",
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many pictures the animation has."
+          },
+          "fromMs": {
+            "title": "From",
+            "type": "integer",
+            "x-ui": {
+              "unit": "ms"
+            }
+          },
+          "toMs": {
+            "title": "To",
+            "type": "integer",
+            "x-ui": {
+              "unit": "ms"
+            }
+          },
+          "needsDetail": {
+            "title": "Where it was unclear",
+            "type": "object",
+            "description": "Where the person was small, unsure or (whole-body) a hand was missed: any, ranges [{fromMs, toMs}], and the span fromMs to toMs that holds them all. Give that stretch, made clearer, back as enhanced.",
+            "properties": {
+              "any": {
+                "title": "Any",
+                "type": "boolean"
+              },
+              "ranges": {
+                "title": "Stretches",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "fromMs": {
+                "title": "From",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "toMs": {
+                "title": "To",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          },
+          "matched": {
+            "title": "Bones matched by",
+            "type": "string",
+            "enum": [
+              "names",
+              "vrm",
+              "mapping"
+            ]
+          },
+          "driven": {
+            "title": "Joints that move the model",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing": {
+            "title": "Joints the model lacks",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "poseModel": {
+            "title": "Pose networks used",
+            "type": "string"
+          },
+          "device": {
+            "title": "What it ran on",
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What the networks really ran on: device (cpu or directml:N), name (the graphics card, if one was used) and fallback (why the card was not used, if it was asked for or could have been). Null when nobody was found.",
+            "properties": {
+              "device": {
+                "title": "Device",
+                "type": "string",
+                "x-ui": {
+                  "kind": "text"
+                }
+              },
+              "name": {
+                "title": "Graphics card",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ui": {
+                  "kind": "text"
+                }
+              },
+              "fallback": {
+                "title": "Why not the graphics card",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ui": {
+                  "kind": "text"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "animation",
+          "bvh",
+          "person",
+          "people",
+          "pictures",
+          "needsDetail",
+          "detail",
+          "poseModel"
+        ]
+      },
+      "failures": [
+        {
+          "code": 400,
+          "description": "A param is wrong, the media is not a video loomgic decoded for this plugin, or the model file cannot be read."
+        },
+        {
+          "code": 422,
+          "description": "Nobody was followed through the video, a network could not be read, or the model cannot be animated (not a .glb with everything inside, or no hips found)."
+        },
+        {
+          "code": 503,
+          "description": "A model could not be downloaded (no network the first time)."
+        }
+      ]
+    }
+  }
+}
