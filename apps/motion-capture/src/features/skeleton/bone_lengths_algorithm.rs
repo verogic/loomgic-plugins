@@ -32,13 +32,16 @@ const FEET: [usize; 8] = [
 /// not match the keypoints make a straight limb look short, and the depth step then turns it
 /// towards or away from the camera. So the lengths come from the video:
 ///
-/// 1. The spine (the middle of the hips to the neck) against the whole height: the person is
-///    taken as standing upright in the pictures where the head top is furthest above the feet
-///    for the length of the spine (the 80th percentile, so that a few bad pictures do not count).
-/// 2. The pixels per metre of each picture from the spine, then the largest over a third of a
-///    second and the mean over half a second.
-/// 3. Each bone at the length it has when it lies flat in the picture: the 95th percentile of its
-///    picture length over the scale.
+/// 1. The spine (the middle of the hips to the neck) against the whole height, in the pictures
+///    where the person stands upright: both legs straight and the spine within 20° of vertical in
+///    the picture (the median of them; of all pictures when fewer than 10 are upright).
+/// 2. Each bone against the spine in the same upright pictures, where the legs are straight and
+///    mostly flat in the picture: the 90th percentile, so that a hip line or a shoulder line seen
+///    from the side does not count. Low stances and bows are left out, because a torso that leans
+///    towards the camera looks short and makes every other bone look long.
+/// 3. When fewer than 10 pictures are upright: each bone over the pixels per metre of each
+///    picture from the spine (the largest over a third of a second, then the mean over half a
+///    second), the 90th percentile.
 ///
 /// Every length stays within 30% of its table length. The table length is kept when the measured
 /// one is within 5% of it, or when the bone was seen in fewer than 10 pictures.
@@ -66,14 +69,18 @@ pub fn measure_bone_lengths(
         .iter()
         .map(|frame| pixel_length(frame, p::MID_HIP, p::NECK))
         .collect();
-    let statures: Vec<f64> = frames
-        .iter()
-        .zip(&spine_pixels)
-        .filter_map(|(frame, spine)| Some(stature(frame)? / (*spine)?))
-        .filter(|ratio| ratio.is_finite())
-        .collect();
-    let spine =
-        percentile(statures, 0.8).map_or(spine_table, |ratio| within(height / ratio, spine_table));
+    let statures = |upright_only: bool| -> Vec<f64> {
+        frames
+            .iter()
+            .zip(&spine_pixels)
+            .filter(|(frame, _)| !upright_only || upright(frame))
+            .filter_map(|(frame, spine)| Some(stature(frame)? / (*spine)?))
+            .filter(|ratio| ratio.is_finite())
+            .collect()
+    };
+    let spine = percentile(statures(true), 0.5)
+        .or_else(|| percentile(statures(false), 0.5))
+        .map_or(spine_table, |ratio| within(height / ratio, spine_table));
     let raw: Vec<Option<f64>> = spine_pixels.iter().map(|d| d.map(|d| d / spine)).collect();
     let widest = window(&fill_gaps(&raw), 5, |values| {
         values.iter().copied().fold(f64::MIN, f64::max)
@@ -87,12 +94,22 @@ pub fn measure_bone_lengths(
             if (a, b) == (p::MID_HIP, p::NECK) {
                 return spine;
             }
-            let seen: Vec<f64> = frames
+            // Upright, the bone is measured against the spine of the same picture.
+            let upright_seen: Vec<f64> = frames
                 .iter()
-                .zip(&scale)
-                .filter_map(|(frame, &s)| Some(pixel_length(frame, a, b)? / s))
+                .zip(&spine_pixels)
+                .filter(|(frame, _)| upright(frame))
+                .filter_map(|(frame, d)| Some(pixel_length(frame, a, b)? / (*d)? * spine))
                 .collect();
-            percentile(seen, 0.95).map_or(table, |length| within(length, table))
+            let seen = percentile(upright_seen, 0.9).or_else(|| {
+                let all: Vec<f64> = frames
+                    .iter()
+                    .zip(&scale)
+                    .filter_map(|(frame, &s)| Some(pixel_length(frame, a, b)? / s))
+                    .collect();
+                percentile(all, 0.9)
+            });
+            seen.map_or(table, |length| within(length, table))
         })
         .collect()
 }
@@ -102,6 +119,25 @@ fn pixel_length(frame: &Points, a: usize, b: usize) -> Option<f64> {
     let (pa, pb) = (frame[a], frame[b]);
     let d = ((pa.x - pb.x).powi(2) + (pa.y - pb.y).powi(2)).sqrt();
     (a != b && pa.score >= SURE && pb.score >= SURE && d > 1.0).then_some(d)
+}
+
+/// Whether the person stands upright in a picture: each leg straight (the thigh and the shin within
+/// 15° of one line) and the spine within 20° of vertical.
+fn upright(frame: &Points) -> bool {
+    let line = |a: usize, b: usize| -> Option<(f64, f64)> {
+        pixel_length(frame, a, b)?;
+        Some((frame[b].x - frame[a].x, frame[b].y - frame[a].y))
+    };
+    let angle = |u: (f64, f64), v: (f64, f64)| {
+        let cos =
+            (u.0 * v.0 + u.1 * v.1) / ((u.0 * u.0 + u.1 * u.1) * (v.0 * v.0 + v.1 * v.1)).sqrt();
+        cos.clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    let straight = |hip: usize, knee: usize, ankle: usize| matches!((line(hip, knee), line(knee, ankle)), (Some(t), Some(s)) if angle(t, s) <= 15.0);
+    let spine_up = line(p::MID_HIP, p::NECK).is_some_and(|v| angle(v, (0.0, -1.0)) <= 20.0);
+    spine_up
+        && straight(p::LEFT_HIP, p::LEFT_KNEE, p::LEFT_ANKLE)
+        && straight(p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE)
 }
 
 /// How far the head top is above the lowest foot keypoint, in pixels.
@@ -181,6 +217,7 @@ mod tests {
             (p::LEFT_HIP, p::RIGHT_HIP, 0.17 * H),
         ];
         let lengths = measure_bone_lengths(&frames, H, &bones);
+        assert!(frames.iter().all(upright));
         assert!((lengths[0] - 0.35 * H).abs() < 0.01, "spine {}", lengths[0]);
         assert!((lengths[1] - 0.21 * H).abs() < 0.01, "thigh {}", lengths[1]);
         // The hips are closer than 30% under the table: they stop at the limit.
