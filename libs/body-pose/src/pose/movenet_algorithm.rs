@@ -34,7 +34,7 @@ pub fn decode_movenet(answer: &[f32], size: (usize, usize), min_score: f32) -> V
         .iter()
         .filter(|row| row[55] >= min_score)
         .map(|row| {
-            let mut keypoints = [Keypoint::default(); KEYPOINTS];
+            let mut keypoints = vec![Keypoint::default(); KEYPOINTS];
             for (at, keypoint) in keypoints.iter_mut().enumerate() {
                 *keypoint = Keypoint {
                     x: row[at * 3 + 1] * width,

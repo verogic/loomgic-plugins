@@ -85,7 +85,7 @@ mod tests {
 
     fn person_at(x: f32, y: f32) -> Person {
         Person {
-            keypoints: [Keypoint::default(); KEYPOINTS],
+            keypoints: vec![Keypoint::default(); KEYPOINTS],
             bbox: [x - 20.0, y - 50.0, x + 20.0, y + 50.0],
             score: 0.9,
         }

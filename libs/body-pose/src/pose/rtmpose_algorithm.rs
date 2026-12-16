@@ -1,4 +1,6 @@
-use crate::people::{Keypoint, KEYPOINTS};
+use crate::people::Keypoint;
+#[cfg(test)]
+use crate::people::KEYPOINTS;
 use loomgicplugins_picture_ops::crop_to;
 
 /// The size of the picture the pose network takes: 192 wide, 256 high.
@@ -6,6 +8,9 @@ pub const POSE_WIDTH: usize = 192;
 pub const POSE_HEIGHT: usize = 256;
 /// The network answers with 2 numbers for each pixel of its input, along each axis.
 const SIMCC_RATIO: f32 = 2.0;
+/// The numbers of the answer for one keypoint, along the width and along the height.
+pub const SIMCC_COLUMNS: usize = POSE_WIDTH * SIMCC_RATIO as usize;
+pub const SIMCC_ROWS: usize = POSE_HEIGHT * SIMCC_RATIO as usize;
 /// The box of a person is made this much larger, so that the arms and legs are inside it.
 const PADDING: f32 = 1.25;
 
@@ -55,9 +60,10 @@ pub fn decode_simcc(
     simcc_y: &[f32],
     centre: (f32, f32),
     crop: (f32, f32),
-) -> [Keypoint; KEYPOINTS] {
-    let (columns, rows) = (simcc_x.len() / KEYPOINTS, simcc_y.len() / KEYPOINTS);
-    let mut keypoints = [Keypoint::default(); KEYPOINTS];
+) -> Vec<Keypoint> {
+    let (columns, rows) = (SIMCC_COLUMNS, SIMCC_ROWS);
+    let count = (simcc_x.len() / columns).min(simcc_y.len() / rows);
+    let mut keypoints = vec![Keypoint::default(); count];
     for (at, keypoint) in keypoints.iter_mut().enumerate() {
         let (x_at, x_best) = best(&simcc_x[at * columns..(at + 1) * columns]);
         let (y_at, y_best) = best(&simcc_y[at * rows..(at + 1) * rows]);
