@@ -1,6 +1,7 @@
 use crate::shared::geometry::{Quat, Vec3};
 use crate::shared::smoothing::OneEuro;
 
+use super::camera_tilt_algorithm::level_floor;
 use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
@@ -28,7 +29,8 @@ pub type HandShape = [Vec3; 21];
 /// the elbow in the plane of the arm, the hips and the chest face the way the hips and the
 /// shoulders do, the head the way the nose does. A finger follows the hand model's landmarks.
 /// The path of the hips keeps the lower foot still on the floor (the camera may move, so the
-/// picture cannot tell where the person is).
+/// picture cannot tell where the person is). The floor is levelled first, so that a person who
+/// stands straight is upright on it even when the phone pointed up or down.
 ///
 /// What a body cannot do is taken out on the way: the arms are kept out of the torso and the legs
 /// out of each other (moved in depth only), and each joint's turn against its parent is brought
@@ -54,6 +56,7 @@ pub fn pose_motion(
 ) -> Motion {
     let joints = skeleton(hands.is_some());
     let mut world = smooth_world(times_ms, &lifted.points);
+    level_floor(&mut world);
     let mut collision = SelfCollision::new();
     for frame in world.iter_mut() {
         collision.separate(frame, height);
@@ -415,6 +418,7 @@ mod tests {
         let lifted = Lifted {
             points: vec![frame; 10],
             scale: vec![200.0; 10],
+            off_balance: vec![0.0; 10],
         };
         let times: Vec<u64> = (0..10).map(|t| t * 100).collect();
         let motion = pose_motion(1, &times, &lifted, None, h);
@@ -453,6 +457,7 @@ mod tests {
         let lifted = Lifted {
             points: vec![frame; 10],
             scale: vec![200.0; 10],
+            off_balance: vec![0.0; 10],
         };
         let times: Vec<u64> = (0..10).map(|t| t * 100).collect();
         let motion = pose_motion(1, &times, &lifted, None, h);

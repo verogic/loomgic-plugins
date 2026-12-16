@@ -1,7 +1,9 @@
 //! The skeleton of a person in 3D, from the keypoints of a track: the depth of each point, the
 //! rotation of each joint, and the path of the body over the floor.
 
+mod balance_algorithm;
 mod bone_lengths_algorithm;
+mod camera_tilt_algorithm;
 mod joint_limits_policy;
 mod lift_depth_algorithm;
 mod motion_contract;

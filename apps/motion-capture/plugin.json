@@ -119,6 +119,15 @@
               "unit": "m"
             }
           },
+          "depthMap": {
+            "title": "Depth map",
+            "type": "boolean",
+            "default": true,
+            "description": "Read a depth map of every second picture (Depth Anything V2 Small, about 100 MB to download) to tell which way each bone points: towards the camera or away. Slower, and more exact where the body alone cannot say.",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
           "quality": {
             "title": "Pose networks",
             "type": "string",
