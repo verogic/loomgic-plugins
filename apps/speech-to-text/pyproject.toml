@@ -1,6 +1,8 @@
 [build-system]
-requires = ["setuptools>=75"]
-build-backend = "setuptools.build_meta"
+# hatchling writes no .egg-info folder into src/ on an editable install; smith 3.9.0 would read
+# that folder as a slice and fail slice-check.
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
 
 [project]
 name = "loomgicplugins-speech-to-text"
@@ -17,8 +19,8 @@ dependencies = [
 [tool.smith]
 kind = "app"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/loomgicplugins_speech_to_text"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
