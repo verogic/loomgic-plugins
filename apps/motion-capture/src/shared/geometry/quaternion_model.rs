@@ -85,6 +85,49 @@ impl Quat {
         }
     }
 
+    /// The rotation of `angle` radians about the unit vector `axis` (right-handed).
+    pub fn from_axis_angle(axis: Vec3, angle: f64) -> Quat {
+        let (sin, cos) = (angle / 2.0).sin_cos();
+        Quat {
+            w: cos,
+            x: axis.x * sin,
+            y: axis.y * sin,
+            z: axis.z * sin,
+        }
+    }
+
+    /// The rotation split into a swing and a twist about the unit vector `axis`, so that
+    /// `swing * twist` is the rotation: the twist turns about `axis` only, and the swing turns
+    /// about a line at right angles to it.
+    ///
+    /// # Returns
+    ///
+    /// `(swing, twist_angle)`, the angle in radians from -π to π.
+    pub fn swing_twist(self, axis: Vec3) -> (Quat, f64) {
+        let q = if self.w < 0.0 { self * -1.0 } else { self };
+        let along = Vec3::new(q.x, q.y, q.z).dot(axis);
+        let twist_angle = if along.abs() < 1e-12 && q.w.abs() < 1e-12 {
+            0.0
+        } else {
+            2.0 * along.atan2(q.w)
+        };
+        let twist_angle = if twist_angle > std::f64::consts::PI {
+            twist_angle - std::f64::consts::TAU
+        } else {
+            twist_angle
+        };
+        let twist = Quat::from_axis_angle(axis, twist_angle);
+        ((q * twist.conjugate()).normalized(), twist_angle)
+    }
+
+    /// The angle of the rotation in radians (0 to π) and its unit axis (any axis for no rotation).
+    pub fn angle_axis(self) -> (f64, Vec3) {
+        let q = if self.w < 0.0 { self * -1.0 } else { self };
+        let v = Vec3::new(q.x, q.y, q.z);
+        let angle = 2.0 * v.length().atan2(q.w);
+        (angle, v.normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0)))
+    }
+
     /// The inverse rotation.
     pub fn conjugate(self) -> Quat {
         Quat {
@@ -193,6 +236,18 @@ impl Mul for Quat {
     }
 }
 
+impl Mul<f64> for Quat {
+    type Output = Quat;
+    fn mul(self, factor: f64) -> Quat {
+        Quat {
+            w: self.w * factor,
+            x: self.x * factor,
+            y: self.y * factor,
+            z: self.z * factor,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,9 +265,26 @@ mod tests {
             Vec3::new(0.0, 1.0, 0.3),
             Vec3::new(0.0, 0.0, 1.0),
         );
-        assert!(close(q.rotate(Vec3::new(0.0, -1.0, 0.0)), Vec3::new(1.0, 0.0, 0.0)));
+        assert!(close(
+            q.rotate(Vec3::new(0.0, -1.0, 0.0)),
+            Vec3::new(1.0, 0.0, 0.0)
+        ));
         let s = q.rotate(Vec3::new(0.0, 0.0, 1.0));
         assert!(close(s, Vec3::new(0.0, 1.0, 0.3).normalized().unwrap()));
+    }
+
+    #[test]
+    fn swing_and_twist_rebuild_the_rotation() {
+        let axis = Vec3::new(0.0, -1.0, 0.0);
+        let twist = Quat::from_axis_angle(axis, 0.7);
+        let swing = Quat::from_axis_angle(Vec3::new(1.0, 0.0, 0.0), 0.4);
+        let (found_swing, angle) = (swing * twist).swing_twist(axis);
+        assert!((angle - 0.7).abs() < 1e-9, "{angle}");
+        let probe = Vec3::new(0.3, 0.2, -0.5);
+        assert!(close(found_swing.rotate(probe), swing.rotate(probe)));
+        let (swing_angle, swing_axis) = found_swing.angle_axis();
+        assert!((swing_angle - 0.4).abs() < 1e-9);
+        assert!(close(swing_axis, Vec3::new(1.0, 0.0, 0.0)));
     }
 
     #[test]

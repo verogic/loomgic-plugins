@@ -1,9 +1,11 @@
 use crate::shared::geometry::{Quat, Vec3};
 use crate::shared::smoothing::OneEuro;
 
+use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
 use super::points_model::{point as p, POINTS};
+use super::self_collision_algorithm::SelfCollision;
 use super::skeleton_model::{body, hand_landmark, skeleton, FINGERS};
 
 /// The direction of a bone in one picture and the direction its twist is measured by, in the
@@ -28,6 +30,10 @@ pub type HandShape = [Vec3; 21];
 /// The path of the hips keeps the lower foot still on the floor (the camera may move, so the
 /// picture cannot tell where the person is).
 ///
+/// What a body cannot do is taken out on the way: the arms are kept out of the torso and the legs
+/// out of each other (moved in depth only), and each joint's turn against its parent is brought
+/// within its range (a knee or an elbow bends one way only, and no joint twists too far).
+///
 /// # Parameters
 ///
 /// - `person`: the number of the person in this run.
@@ -47,7 +53,11 @@ pub fn pose_motion(
     height: f64,
 ) -> Motion {
     let joints = skeleton(hands.is_some());
-    let world = smooth_world(times_ms, &lifted.points);
+    let mut world = smooth_world(times_ms, &lifted.points);
+    let mut collision = SelfCollision::new();
+    for frame in world.iter_mut() {
+        collision.separate(frame, height);
+    }
     let mut global = Vec::with_capacity(world.len());
     let mut local = Vec::with_capacity(world.len());
     let mut held: Vec<Quat> = vec![Quat::IDENTITY; joints.len()];
@@ -59,13 +69,18 @@ pub fn pose_motion(
             let parent = joint.parent.map_or(Quat::IDENTITY, |p| rotations[p]);
             let aim = aims[at];
             rotations[at] = match aim.primary {
-                Some(primary) => Quat::between_frames(
-                    joint.primary,
-                    joint.secondary,
-                    primary,
-                    aim.secondary.unwrap_or_else(|| parent.rotate(joint.secondary)),
-                    parent.rotate(joint.secondary),
-                ),
+                Some(primary) => {
+                    let aimed = Quat::between_frames(
+                        joint.primary,
+                        joint.secondary,
+                        primary,
+                        aim.secondary
+                            .unwrap_or_else(|| parent.rotate(joint.secondary)),
+                        parent.rotate(joint.secondary),
+                    );
+                    let local = (parent.conjugate() * aimed).normalized();
+                    parent * clamp_rotation(local, joint.primary, joint_limit(at))
+                }
                 // A bone with nothing to aim at keeps its last rotation relative to its parent.
                 None => parent * held[at],
             };
@@ -100,7 +115,10 @@ pub fn pose_motion(
 
 /// The points in the world frame (Y up, the person's front towards the camera is +Z), relative to
 /// the middle of the hips, smoothed over time.
-fn smooth_world(times_ms: &[u64], points: &[[Option<Vec3>; POINTS]]) -> Vec<[Option<Vec3>; POINTS]> {
+fn smooth_world(
+    times_ms: &[u64],
+    points: &[[Option<Vec3>; POINTS]],
+) -> Vec<[Option<Vec3>; POINTS]> {
     let to_world = |v: Vec3| Vec3::new(v.x, -v.y, -v.z);
     let mut world: Vec<[Option<Vec3>; POINTS]> = points
         .iter()
@@ -120,7 +138,10 @@ fn smooth_world(times_ms: &[u64], points: &[[Option<Vec3>; POINTS]]) -> Vec<[Opt
             continue;
         }
         let axis = |get: fn(Vec3) -> f64| -> Vec<f64> {
-            world.iter().map(|frame| frame[joint].map_or(0.0, get)).collect()
+            world
+                .iter()
+                .map(|frame| frame[joint].map_or(0.0, get))
+                .collect()
         };
         let xs = filter.filter(&axis(|v| v.x), &times);
         let ys = filter.filter(&axis(|v| v.y), &times);
@@ -291,14 +312,35 @@ fn hand_aim(hand: Option<&HandShape>, fore: Option<Vec3>) -> Aim {
 /// is.
 fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
     const FEET: [[usize; 4]; 2] = [
-        [p::LEFT_ANKLE, p::LEFT_HEEL, p::LEFT_BIG_TOE, p::LEFT_SMALL_TOE],
-        [p::RIGHT_ANKLE, p::RIGHT_HEEL, p::RIGHT_BIG_TOE, p::RIGHT_SMALL_TOE],
+        [
+            p::LEFT_ANKLE,
+            p::LEFT_HEEL,
+            p::LEFT_BIG_TOE,
+            p::LEFT_SMALL_TOE,
+        ],
+        [
+            p::RIGHT_ANKLE,
+            p::RIGHT_HEEL,
+            p::RIGHT_BIG_TOE,
+            p::RIGHT_SMALL_TOE,
+        ],
     ];
     let ankle_height = 0.039 * height;
     let lowest = |frame: &[Option<Vec3>; POINTS], foot: usize| -> Option<(f64, Vec3)> {
         FEET[foot]
             .iter()
-            .filter_map(|&i| frame[i].map(|v| (if i == FEET[foot][0] { v.y - ankle_height } else { v.y }, v)))
+            .filter_map(|&i| {
+                frame[i].map(|v| {
+                    (
+                        if i == FEET[foot][0] {
+                            v.y - ankle_height
+                        } else {
+                            v.y
+                        },
+                        v,
+                    )
+                })
+            })
             .min_by(|a, b| a.0.total_cmp(&b.0))
     };
     let mut path = Vec::with_capacity(world.len());
@@ -311,7 +353,11 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
             .flatten()
             .map(|(y, _)| *y)
             .fold(f64::INFINITY, f64::min);
-        let lift = if floor.is_finite() { -floor } else { 0.53 * height };
+        let lift = if floor.is_finite() {
+            -floor
+        } else {
+            0.53 * height
+        };
         // The carrying foot changes only when the other is clearly lower.
         let lower = match feet {
             [Some(a), Some(b)] => Some(if a.0 <= b.0 { 0 } else { 1 }),
@@ -348,6 +394,7 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::skeleton::joint_limits_policy::within_limits;
 
     #[test]
     fn a_still_standing_person_has_upright_hips_and_stays_in_place() {
@@ -375,12 +422,42 @@ mod tests {
         let up = hips.rotate(Vec3::new(0.0, 1.0, 0.0));
         assert!((up - Vec3::new(0.0, 1.0, 0.0)).length() < 1e-6, "{up:?}");
         let forward = hips.rotate(Vec3::new(0.0, 0.0, 1.0));
-        assert!((forward - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-6, "{forward:?}");
+        assert!(
+            (forward - Vec3::new(0.0, 0.0, 1.0)).length() < 1e-6,
+            "{forward:?}"
+        );
         let root = motion.root[9];
         assert!((root.y - 0.53 * h).abs() < 0.01, "{root:?}");
         assert!(root.x.abs() < 1e-9 && root.z.abs() < 1e-9);
         // The legs hang straight down: no rotation against the rest pose.
         let knee = motion.global[5][15].rotate(Vec3::new(0.0, -1.0, 0.0));
         assert!((knee - Vec3::new(0.0, -1.0, 0.0)).length() < 1e-6);
+    }
+
+    #[test]
+    fn a_knee_seen_bending_forwards_is_kept_within_its_range() {
+        let h = 1.7;
+        let mut frame = [None; POINTS];
+        let put = |x: f64, y: f64, z: f64| Some(Vec3::new(x * h, -y * h, -z * h));
+        frame[p::MID_HIP] = put(0.0, 0.53, 0.0);
+        frame[p::LEFT_HIP] = put(0.085, 0.53, 0.0);
+        frame[p::RIGHT_HIP] = put(-0.085, 0.53, 0.0);
+        frame[p::NECK] = put(0.0, 0.818, 0.0);
+        frame[p::LEFT_SHOULDER] = put(0.13, 0.818, 0.0);
+        frame[p::RIGHT_SHOULDER] = put(-0.13, 0.818, 0.0);
+        frame[p::LEFT_KNEE] = put(0.085, 0.285, 0.0);
+        // The shin goes forwards from the knee: a knee bent the wrong way.
+        frame[p::LEFT_ANKLE] = put(0.085, 0.1, 0.16);
+        frame[p::RIGHT_KNEE] = put(-0.085, 0.285, 0.0);
+        frame[p::RIGHT_ANKLE] = put(-0.085, 0.039, 0.0);
+        let lifted = Lifted {
+            points: vec![frame; 10],
+            scale: vec![200.0; 10],
+        };
+        let times: Vec<u64> = (0..10).map(|t| t * 100).collect();
+        let motion = pose_motion(1, &times, &lifted, None, h);
+        assert!(within_limits(&motion.local[5]));
+        let shin = motion.global[5][15].rotate(Vec3::new(0.0, -1.0, 0.0));
+        assert!(shin.z <= 1e-9, "the shin still goes forwards: {shin:?}");
     }
 }
