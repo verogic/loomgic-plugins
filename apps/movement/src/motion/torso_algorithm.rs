@@ -1,5 +1,5 @@
-use crate::people::{joint, Person};
-use crate::tracking::Track;
+use loomgicplugins_body_pose::people::{joint, Person};
+use loomgicplugins_body_pose::tracking::Track;
 
 /// The length of the torso of a person, shoulders to hips, in pixels: the unit speeds are counted
 /// in, so that they do not depend on how big the person is in the picture. The middle value over
@@ -67,7 +67,7 @@ pub fn tilt_degrees(person: &Person) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::people::{Keypoint, KEYPOINTS};
+    use loomgicplugins_body_pose::people::{Keypoint, KEYPOINTS};
 
     fn standing(torso: f32, lean: f32) -> Person {
         let mut keypoints = [Keypoint::default(); KEYPOINTS];
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn the_torso_length_is_the_middle_value_of_the_track_and_falls_back_to_the_box() {
-        let sample = |person: Person, frame| crate::tracking::Sample {
+        let sample = |person: Person, frame| loomgicplugins_body_pose::tracking::Sample {
             frame,
             time_ms: frame as u64 * 200,
             person,

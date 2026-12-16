@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use crate::people::{joint, Person};
-use crate::tracking::Track;
+use loomgicplugins_body_pose::people::{joint, Person};
+use loomgicplugins_body_pose::tracking::Track;
 
 use super::torso_algorithm::{body_center, tilt_degrees, torso_length};
 use super::vocabulary_config::{
@@ -332,8 +332,8 @@ fn close_and_fast(tracks: &[Track], hints: &[Hint]) -> Vec<Hint> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::people::{Keypoint, KEYPOINTS};
-    use crate::tracking::Sample;
+    use loomgicplugins_body_pose::people::{Keypoint, KEYPOINTS};
+    use loomgicplugins_body_pose::tracking::Sample;
 
     /// A person with a torso of 100 pixels, the left wrist at `wrist`, and the hips `drop` lower.
     fn person(x: f32, wrist: (f32, f32), drop: f32, lean: f32) -> Person {

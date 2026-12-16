@@ -9,10 +9,8 @@ license = "MIT"
 kind = "app"
 
 [dependencies]
-ort = "=2.0.0-rc.15"
 serde_json = "1"
+loomgicplugins-body-pose = { path = "../../libs/body-pose" }
 loomgicplugins-frame-reader = { path = "../../libs/frame-reader" }
-loomgicplugins-model-cache = { path = "../../libs/model-cache" }
 loomgicplugins-onnx-device = { path = "../../libs/onnx-device" }
-loomgicplugins-picture-ops = { path = "../../libs/picture-ops" }
 loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }

@@ -1,7 +1,7 @@
 use loomgicplugins_onnx_device::DeviceChoice;
 
-use crate::models::ModelSpec;
 use crate::motion::MotionSettings;
+use loomgicplugins_body_pose::models::ModelSpec;
 
 /// The params of `find`, read and checked.
 #[derive(Debug, Clone, Copy)]

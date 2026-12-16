@@ -669,6 +669,17 @@ name = "loomgicplugins-appearances"
 version = "0.0.0"
 
 [[package]]
+name = "loomgicplugins-body-pose"
+version = "0.0.0"
+dependencies = [
+ "loomgicplugins-model-cache",
+ "loomgicplugins-onnx-device",
+ "loomgicplugins-picture-ops",
+ "loomgicplugins-plugin-sdk",
+ "ort",
+]
+
+[[package]]
 name = "loomgicplugins-coco-objects"
 version = "0.0.0"
 dependencies = [
@@ -732,12 +743,10 @@ dependencies = [
 name = "loomgicplugins-movement"
 version = "0.0.0"
 dependencies = [
+ "loomgicplugins-body-pose",
  "loomgicplugins-frame-reader",
- "loomgicplugins-model-cache",
  "loomgicplugins-onnx-device",
- "loomgicplugins-picture-ops",
  "loomgicplugins-plugin-sdk",
- "ort",
  "serde_json",
 ]
 
