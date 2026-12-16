@@ -3,11 +3,24 @@
   "version": "0.1.0",
   "title": "Find sounds",
   "description": "Finds the sounds a video has from the 521 classes of AudioSet (speech, music, meow, bark, siren...) with a small tagger and no language model.",
+  "category": "heard",
+  "tags": [
+    "sounds",
+    "music",
+    "speech",
+    "audioset"
+  ],
+  "home": "home.md",
   "protocol": 2,
-  "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64", "macos-aarch64"],
+  "platforms": [
+    "windows-x86_64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64"
+  ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-sound-events"
+    "../../dist/cargo/release/loomgicplugins-sound-events"
   ],
   "timeoutSeconds": 1800,
   "stallSeconds": 120,
@@ -18,21 +31,20 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
       "us.aws.cdn.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
     "find": {
       "description": "Finds the sounds a video has, from the 521 classes of AudioSet (speech, music, cat, meow, dog, bark, siren, door...), with a small neural tagger and no language model. Each time a sound is heard it gives one event with its start and end and a clip of it; a sound that goes on is one event.",
       "title": "Find sounds",
-      "category": "find",
       "icon": "sound",
       "wants": {
         "media": {
@@ -50,7 +62,7 @@
               "object",
               "string"
             ],
-            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. Loomas decodes its sound to 16 kHz, one channel.",
+            "description": "The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 16 kHz, one channel.",
             "x-ui": {
               "group": "everyday"
             }
@@ -674,7 +686,8 @@
                 "auto": "Automatic",
                 "cpu": "Processor",
                 "gpu": "Graphics card"
-              }
+              },
+              "type": "device"
             }
           }
         },
@@ -1285,7 +1298,7 @@
               ]
             },
             "x-ui": {
-              "type": "timedLabel"
+              "type": "soundEvents"
             }
           },
           "frames": {
@@ -1346,7 +1359,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not sound Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not sound loomgic decoded for the plugin."
         },
         {
           "code": 404,

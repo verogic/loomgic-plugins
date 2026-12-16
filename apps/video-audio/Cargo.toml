@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-video-audio"
+name = "loomgicplugins-video-audio"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -10,5 +10,5 @@ kind = "app"
 
 [dependencies]
 serde_json = "1"
-loomasplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
-loomasplugins-work-files = { path = "../../libs/work-files" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-work-files = { path = "../../libs/work-files" }

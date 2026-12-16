@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "title": "Moments to review",
   "description": "Finds moments in a video where a person may be in distress or in conflict, for a person to look at: screaming or shouting, crying, struggling to breathe, hitting sounds, words of distress or about harming oneself, and aggressive words. It uses fixed rules on what other steps found, says what was heard and never what it means. It does not tell a panic attack or a mental health crisis from anything else, and it is not a safety system.",
+  "category": "stories",
+  "tags": [
+    "distress",
+    "conflict",
+    "safety",
+    "review"
+  ],
+  "home": "home.md",
   "protocol": 2,
   "platforms": [
     "windows-x86_64",
@@ -13,14 +21,13 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-crisis-moments"
+    "../../dist/cargo/release/loomgicplugins-crisis-moments"
   ],
   "timeoutSeconds": 60,
   "concurrency": 4,
   "actions": {
     "find": {
       "title": "Find moments to review",
-      "category": "find",
       "icon": "ear",
       "description": "Joins what was said, the sounds heard and how loud it was into moments that may need a look: screaming, shouting, crying, fast breathing, hitting sounds, words of distress (including words about harming oneself) and aggressive words. Give at least one of the three lists. A moment with more than one kind of evidence is more sure. Loudness only supports the others: a loud sound alone is not a moment. The labels describe what was heard; they never say that a crisis, a panic attack or an attack happened. Not a safety system: use it to find moments to review, not to decide anything about a person.",
       "inputs": {
@@ -33,7 +40,7 @@
             "x-ui": {
               "group": "everyday",
               "kind": "list",
-              "type": "timedText"
+              "type": "transcript"
             },
             "items": {
               "type": "object",
@@ -62,7 +69,7 @@
             "x-ui": {
               "group": "everyday",
               "kind": "list",
-              "type": "timedLabel"
+              "type": "soundEvents"
             },
             "items": {
               "type": "object",
@@ -94,7 +101,7 @@
             "x-ui": {
               "group": "everyday",
               "kind": "list",
-              "type": "series"
+              "type": "loudness"
             },
             "items": {
               "type": "object",
@@ -262,7 +269,7 @@
             "title": "Moments to review",
             "type": "array",
             "x-ui": {
-              "type": "timedLabel",
+              "type": "concerns",
               "kind": "list"
             },
             "items": {

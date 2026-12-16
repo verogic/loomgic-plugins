@@ -1,16 +1,16 @@
 # sound-clean
 
-Takes steady noise out of a sound and hands the cleaned sound to the next plugin. A Loomas plugin written in Rust: one program, nothing to install.
+Takes steady noise out of a sound and hands the cleaned sound to the next plugin. A loomgic plugin written in Rust: one program, nothing to install.
 
 ## `reduceNoise`
 
 | Input | |
 |---|---|
-| `audio` | the sound: a video or a stored file as Loomas passes it, or a path in text. Asks Loomas to decode it (16 kHz, mono) |
+| `audio` | the sound: a video or a stored file as loomgic passes it, or a path in text. Asks loomgic to decode it (16 kHz, mono) |
 | `strength` | 0 to 1, how much of the noise is taken out (default 0.5). More also takes a little of the voice |
 | `floorDb` | -60 to -3, the quietest a frequency is made (default -20), so the sound does not turn into bubbles |
 
-It gives `{ audio, reducedDb }`. `audio` is **a description of the cleaned sound**, not the sound: the plugin writes the samples in the folder Loomas gave it and describes the file the way Loomas describes decoded sound. Give it to the next action that works on sound, which gets the file as it is, with nothing decoded again:
+It gives `{ audio, reducedDb }`. `audio` is **a description of the cleaned sound**, not the sound: the plugin writes the samples in the folder loomgic gave it and describes the file the way loomgic describes decoded sound. Give it to the next action that works on sound, which gets the file as it is, with nothing decoded again:
 
 ```json
 { "Clean": { "type": "sound-clean.reduceNoise", "inputs": { "audio": "@body('Open')" } },
@@ -18,11 +18,11 @@ It gives `{ audio, reducedDb }`. `audio` is **a description of the cleaned sound
               "inputs": { "media": "@body('Clean').audio" } } }
 ```
 
-The cleaned sound is good for the run only (Loomas empties the folder when it ends). `reducedDb` says how much quieter the quietest tenth of the sound became: about the noise.
+The cleaned sound is good for the run only (loomgic empties the folder when it ends). `reducedDb` says how much quieter the quietest tenth of the sound became: about the noise.
 
 ## Windows
 
-`window` in the manifest says `mediaAt: audio`: the action only makes a sound for the next one. When the next action can be run a window at a time too (speech-to-text can), Loomas runs both together on each window of the video, so a two hour video is cleaned and listened to a few minutes at a time and never decoded whole. Each window measures its own noise, so noise that changes slowly through the video is followed.
+`window` in the manifest says `mediaAt: audio`: the action only makes a sound for the next one. When the next action can be run a window at a time too (speech-to-text can), loomgic runs both together on each window of the video, so a two hour video is cleaned and listened to a few minutes at a time and never decoded whole. Each window measures its own noise, so noise that changes slowly through the video is followed.
 
 ## How it works
 
@@ -30,10 +30,10 @@ Spectral subtraction. The sound is cut into overlapping frames of 32 ms, the noi
 
 ## Failures
 
-`400` a param is wrong or `audio` is missing, `404` the file is not there, `422` the file is not a sound this plugin can read, `503` Loomas gave no place to write. [plugin.json](plugin.json) lists them with the schemas.
+`400` a param is wrong or `audio` is missing, `404` the file is not there, `422` the file is not a sound this plugin can read, `503` loomgic gave no place to write. [plugin.json](plugin.json) lists them with the schemas.
 
 ## Build
 
 ```sh
-smith build -p sound-clean          # or: cargo build --release -p loomasplugins-sound-clean
+smith build -p sound-clean          # or: cargo build --release -p loomgicplugins-sound-clean
 ```

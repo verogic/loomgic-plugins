@@ -1,14 +1,14 @@
-#:schema https://raw.githubusercontent.com/monosmith-app/monosmith/main/apps/smith/workspace/smith.schema.json
+#:schema https://raw.githubusercontent.com/monosmith-app/monosmith/main/apps/smith/features/workspace/smith.schema.json
 # smith workspace configuration. Every setting below has a default; most
 # workspaces need nothing more than a name. See https://github.com/monosmith-app/monosmith/blob/main/docs/reference/configuration.md.
 schema = 1
 
 [workspace]
-name = "loomasplugins"
+name = "loomgicplugins"
 # npm scope for Node packages
-scope = "@loomasplugins"
+scope = "@loomgicplugins"
 # Go module path prefix for Go projects
-module_prefix = "github.com/loomas-apps/LoomasPlugins"
+module_prefix = "github.com/verogic/loomgic-plugins"
 
 [ci]
 # Pipelines to generate: "github", "azure", "gitlab", or several.
@@ -58,13 +58,13 @@ node = "node-jest"     # ESLint with @monosmith/eslint-config, and Jest
 # depends_on = ["^build", "codegen"]
 
 # Each plugin releases on main as a .loomp package per platform (a Python one is a single "any" package).
-# loomas is private: the pipeline checks Loomas out beside this repository (secret LOOMAS_TOKEN) and the build makes the loomas program from it.
+# loomgic is private: the pipeline checks loomgic out beside this repository (secret LOOMGIC_TOKEN) and the build makes the loomgic program from it.
 [[ci.sibling_repos]]
-repo = "loomas-apps/Loomas"
+repo = "verogic/loomgic"
 ref = "main"
-env = "LOOMAS"
-pre_build = "cargo build --release -p loomas-cli"
-token_secret = "LOOMAS_TOKEN"
+env = "LOOMGIC"
+pre_build = "cargo build --release -p loomgic-cli"
+token_secret = "LOOMGIC_TOKEN"
 
 [release]
 github_releases = true
@@ -98,6 +98,26 @@ platforms = ["windows-x64", "macos-arm64", "macos-x64", "linux-x64", "linux-arm6
 build = "sh tools/pack-plugin.sh sound-clean"
 assets = ["out/sound-clean-*.loomp"]
 platforms = ["windows-x64", "macos-arm64", "macos-x64", "linux-x64", "linux-arm64"]
+
+[projects.speakers.release]
+build = "sh tools/pack-plugin.sh speakers"
+assets = ["out/speakers-*.loomp"]
+platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
+
+[projects.voice-tone.release]
+build = "sh tools/pack-plugin.sh voice-tone"
+assets = ["out/voice-tone-*.loomp"]
+platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
+
+[projects.face-emotion.release]
+build = "sh tools/pack-plugin.sh face-emotion"
+assets = ["out/face-emotion-*.loomp"]
+platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
+
+[projects.narrator.release]
+build = "sh tools/pack-plugin.sh narrator"
+assets = ["out/narrator-*.loomp"]
+platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
 
 [projects.sound-events.release]
 build = "sh tools/pack-plugin.sh sound-events"
@@ -139,10 +159,37 @@ build = "sh tools/pack-plugin.sh movement"
 assets = ["out/movement-*.loomp"]
 platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
 
+[projects.motion-capture.release]
+build = "sh tools/pack-plugin.sh motion-capture"
+assets = ["out/motion-capture-*.loomp"]
+platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
+
 [projects.on-screen-text.release]
 build = "sh tools/pack-plugin.sh on-screen-text"
 assets = ["out/on-screen-text-*.loomp"]
 platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
+
+[projects.narrate-video.release]
+# A plugin made of a flow: the package holds the flow and the manifest, for every platform. It needs a
+# loomgic core with plugins made of flows (verogic/loomgic#107).
+build = "sh tools/pack-plugin.sh narrate-video flow"
+install = false
+assets = ["out/narrate-video-*.loomp"]
+platforms = ["linux-x64"]
+
+[projects.motion-capture-clearer.release]
+# A plugin made of a flow: motion-capture twice, with video-upscale on the unclear stretch between.
+build = "sh tools/pack-plugin.sh motion-capture-clearer flow"
+install = false
+assets = ["out/motion-capture-clearer-*.loomp"]
+platforms = ["linux-x64"]
+
+[projects.whisper.release]
+# Built with Vulkan by tools/build-whisper.sh (needs the Vulkan SDK and libclang on the runner), then
+# packed with that program.
+build = "sh tools/build-whisper.sh && sh tools/pack-plugin.sh whisper prebuilt"
+assets = ["out/whisper-*.loomp"]
+platforms = ["windows-x64", "linux-x64"]
 
 # A plugin is released as a GitHub Release with its .loomp package, never to PyPI.
 [projects.speech-to-text]

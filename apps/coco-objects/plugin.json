@@ -3,11 +3,24 @@
   "version": "0.1.0",
   "title": "Find objects",
   "description": "Finds the things a video shows from the 80 classes of the COCO set (person, cat, dog, car...) with a fast detector and no language model.",
+  "category": "seen",
+  "tags": [
+    "objects",
+    "people",
+    "animals",
+    "detection"
+  ],
+  "home": "home.md",
   "protocol": 2,
-  "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64", "macos-aarch64"],
+  "platforms": [
+    "windows-x86_64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64"
+  ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-coco-objects"
+    "../../dist/cargo/release/loomgicplugins-coco-objects"
   ],
   "timeoutSeconds": 1800,
   "stallSeconds": 120,
@@ -18,21 +31,20 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "github.com",
       "release-assets.githubusercontent.com"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
     "find": {
       "description": "Finds the things a video shows, from the 80 classes of the COCO set (person, cat, dog, car...), with a detector and no language model. Each time a class shows up it gives one appearance with the first picture it is in and the time; a class that stays on screen is reported once, when it first shows.",
       "title": "Find objects",
-      "category": "find",
       "icon": "object",
       "wants": {
         "media": {
@@ -51,7 +63,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a stored file or a video as media.open gives it, or a path in text. Loomas decodes a colour picture of it every half second.",
+            "description": "The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes a colour picture of it every half second.",
             "x-ui": {
               "group": "everyday"
             }
@@ -186,7 +198,8 @@
                 "auto": "Automatic",
                 "cpu": "Processor",
                 "gpu": "Graphics card"
-              }
+              },
+              "type": "device"
             }
           },
           "minConfidence": {
@@ -405,7 +418,7 @@
               ]
             },
             "x-ui": {
-              "type": "timedLabel"
+              "type": "objectsSeen"
             }
           },
           "samples": {
@@ -471,7 +484,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 404,

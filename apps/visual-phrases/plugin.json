@@ -3,11 +3,24 @@
   "version": "0.1.0",
   "title": "Find what a phrase describes",
   "description": "Finds when a phrase you write (\"two cats sleeping on a couch\") describes what a video shows, with an image-text model.",
+  "category": "seen",
+  "tags": [
+    "search",
+    "scenes",
+    "clip",
+    "description"
+  ],
+  "home": "home.md",
   "protocol": 2,
-  "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64", "macos-aarch64"],
+  "platforms": [
+    "windows-x86_64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64"
+  ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-visual-phrases"
+    "../../dist/cargo/release/loomgicplugins-visual-phrases"
   ],
   "timeoutSeconds": 1800,
   "stallSeconds": 120,
@@ -18,21 +31,20 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
       "us.aws.cdn.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
     "find": {
       "description": "Finds when a phrase describes what a video shows (\"two cats sleeping on a couch\", \"a red car\", \"a person skiing\"), with an image-text model and no language model. Any phrase works, with no fixed list of classes. For each phrase it gives one appearance each time it holds, with the first picture and the time; a phrase that stays true is one appearance.",
       "title": "Find what a phrase describes",
-      "category": "find",
       "icon": "image-search",
       "wants": {
         "media": {
@@ -51,7 +63,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a stored file or a video as media.open gives it, or a path in text. Loomas decodes a colour picture of it every second.",
+            "description": "The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes a colour picture of it every second.",
             "x-ui": {
               "group": "everyday"
             }
@@ -88,7 +100,8 @@
                 "auto": "Automatic (graphics card if there is a discrete one)",
                 "cpu": "Processor",
                 "gpu": "Graphics card"
-              }
+              },
+              "type": "device"
             }
           },
           "minConfidence": {
@@ -220,7 +233,7 @@
               ]
             },
             "x-ui": {
-              "type": "timedLabel"
+              "type": "phrasesSeen"
             }
           },
           "samples": {
@@ -281,7 +294,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 404,

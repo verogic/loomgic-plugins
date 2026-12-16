@@ -1,0 +1,16 @@
+[package]
+name = "loomgicplugins-voice-tone"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata.smith]
+kind = "app"
+
+[dependencies]
+ort = "=2.0.0-rc.15"
+serde_json = "1"
+loomgicplugins-model-cache = { path = "../../libs/model-cache" }
+loomgicplugins-onnx-device = { path = "../../libs/onnx-device" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-sound-reader = { path = "../../libs/sound-reader" }

@@ -1,4 +1,4 @@
-from loomasplugins_speech_to_text.transcription import Word, split_sentences
+from loomgicplugins_speech_to_text.features.transcription import Word, split_sentences
 
 
 def words(*items: tuple[float, float, str], probability: float = 0.9) -> list[Word]:

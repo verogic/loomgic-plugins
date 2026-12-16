@@ -1,0 +1,17 @@
+[package]
+name = "loomgicplugins-face-emotion"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata.smith]
+kind = "app"
+
+[dependencies]
+ort = "=2.0.0-rc.15"
+serde_json = "1"
+loomgicplugins-frame-reader = { path = "../../libs/frame-reader" }
+loomgicplugins-model-cache = { path = "../../libs/model-cache" }
+loomgicplugins-onnx-device = { path = "../../libs/onnx-device" }
+loomgicplugins-picture-ops = { path = "../../libs/picture-ops" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }

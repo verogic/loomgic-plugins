@@ -1,0 +1,20 @@
+[package]
+name = "loomgicplugins-whisper"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[package.metadata.smith]
+kind = "app"
+
+[dependencies]
+serde_json = "1"
+whisper-rs = "0.16"
+loomgicplugins-model-cache = { path = "../../libs/model-cache" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-sound-reader = { path = "../../libs/sound-reader" }
+
+[features]
+# The graphics card through Vulkan (AMD, NVIDIA, Intel). Building it needs the Vulkan SDK.
+vulkan = ["whisper-rs/vulkan"]

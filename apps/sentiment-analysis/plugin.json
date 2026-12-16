@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "title": "Rate how positive or negative the words are",
   "description": "Says how positive, neutral or negative each sentence of a transcript is, in English, Portuguese and ten other languages, with a model that runs on this computer. It rates the words, not the voice.",
+  "category": "feelings",
+  "tags": [
+    "sentiment",
+    "positive",
+    "negative",
+    "tone of words"
+  ],
+  "home": "home.md",
   "protocol": 2,
   "platforms": [
     "windows-x86_64",
@@ -12,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-sentiment-analysis"
+    "../../dist/cargo/release/loomgicplugins-sentiment-analysis"
   ],
   "timeoutSeconds": 1800,
   "stallSeconds": 120,
@@ -23,7 +31,7 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
@@ -31,14 +39,13 @@
       "cdn-lfs.hf.co"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
     "analyze": {
       "title": "Rate the sentences",
       "description": "Rates each sentence of a transcript as positive, neutral or negative, with a score from -1 to 1, and gives an overall value. Connect the sentences of \"Speech to text\". It reads the words only: sarcasm, irony and a tone of voice that does not match the words are not understood. The model was trained on short texts such as reviews and social posts, so it is less sure on spoken language, and it was built for English, Portuguese, Spanish, French, German, Italian, Arabic, Hindi, Indonesian, Malay, Japanese and Chinese.",
-      "category": "analyse",
       "icon": "chart",
       "inputs": {
         "type": "object",
@@ -81,14 +88,15 @@
               "gpu"
             ],
             "default": "cpu",
-            "description": "Where the model runs: cpu (the default: the model is small and the texts are short, so a card gains little), auto takes what Loomas grants (the graphics card when it found a discrete one), gpu uses the best card. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card.",
+            "description": "Where the model runs: cpu (the default: the model is small and the texts are short, so a card gains little), auto takes what loomgic grants (the graphics card when it found a discrete one), gpu uses the best card. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card.",
             "x-ui": {
               "group": "advanced",
               "enumTitles": {
                 "auto": "Automatic",
                 "cpu": "Processor",
                 "gpu": "Graphics card"
-              }
+              },
+              "type": "device"
             }
           }
         },
@@ -186,7 +194,7 @@
               ]
             },
             "x-ui": {
-              "type": "timedLabel"
+              "type": "sentiments"
             }
           },
           "overall": {

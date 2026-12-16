@@ -1,11 +1,11 @@
 """Measures crisis-moments on the clips of clips.lock.json and prints a table to paste in the README.
 
 For each clip it makes a video of the sound (FFmpeg), runs the example flow (speech-to-text,
-sound-events and sound-volume feeding crisis-moments) through `loomas run`, and counts a moment found
+sound-events and sound-volume feeding crisis-moments) through `loomgic run`, and counts a moment found
 as a "flag". A clip a person should look at (`shouldFlag`) that gets a flag is a hit; one that gets
 none is a miss; a clip a person should not look at that gets a flag is a false alarm.
 
-Usage: python evaluate.py <folder with the clips> <loomas program> <languages, like en,pt,es,fr,de>
+Usage: python evaluate.py <folder with the clips> <loomgic program> <languages, like en,pt,es,fr,de>
 [settings of crisis-moments.find as JSON, like '{"threshold": 0.4}']
 Needs FFmpeg, the plugins built (cargo build --release for the three Rust ones), and a Python with
 faster-whisper first on PATH for speech-to-text.
@@ -36,7 +36,7 @@ def make_video(source: Path, target: Path) -> None:
 
 
 def run_flow(
-    loomas: str, video: Path, languages: list[str], settings: dict, work: Path
+    loomgic: str, video: Path, languages: list[str], settings: dict, work: Path
 ) -> list[dict]:
     """The moments the flow finds in `video`; an empty list when it finds none."""
     flow = json.loads(FLOW.read_text(encoding="utf-8"))
@@ -46,7 +46,7 @@ def run_flow(
     flow_file = work / "flow.loom"
     flow_file.write_text(json.dumps(flow), encoding="utf-8")
     result = work / "result.json"
-    command = [loomas, "run", str(flow_file), "--out", str(result)]
+    command = [loomgic, "run", str(flow_file), "--out", str(result)]
     for plugin in ("speech-to-text", "sound-events", "sound-volume", "crisis-moments"):
         command += ["--plugins", str(PLUGINS / plugin)]
     done = subprocess.run(command, capture_output=True, text=True, timeout=900, check=False)
@@ -57,7 +57,7 @@ def run_flow(
 
 
 def main() -> None:
-    folder, loomas = Path(sys.argv[1]), sys.argv[2]
+    folder, loomgic = Path(sys.argv[1]), sys.argv[2]
     languages = sys.argv[3].split(",") if len(sys.argv) > 3 else ["en"]
     settings = json.loads(sys.argv[4]) if len(sys.argv) > 4 else {}
     clips = json.loads((HERE / "clips.lock.json").read_text(encoding="utf-8"))
@@ -70,7 +70,7 @@ def main() -> None:
                 continue
             video = work / f"{clip['name']}.mp4"
             make_video(source, video)
-            moments = run_flow(loomas, video, languages, settings, work)
+            moments = run_flow(loomgic, video, languages, settings, work)
             rows.append((clip, moments))
             labels = ", ".join(f"{m['label']} {m['confidence']:.2f}" for m in moments) or "none"
             print(f"{clip['name']:16} should flag: {str(clip['shouldFlag']):5}  found: {labels}", flush=True)

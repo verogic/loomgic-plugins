@@ -1,0 +1,481 @@
+{
+  "name": "whisper",
+  "version": "0.2.0",
+  "title": "Speech to text (whisper.cpp)",
+  "description": "Writes down what is said in a video or a sound, with the time each sentence starts and ends, using whisper.cpp. It runs on the processor or on a graphics card through Vulkan (AMD, NVIDIA, Intel); its inputs and outputs are those of speech-to-text.",
+  "category": "speech",
+  "tags": [
+    "transcription",
+    "subtitles",
+    "whisper",
+    "language",
+    "vulkan"
+  ],
+  "home": "home.md",
+  "protocol": 2,
+  "effect": "pure",
+  "platforms": [
+    "windows-x86_64",
+    "linux-x86_64"
+  ],
+  "command": [
+    "../../dist/cargo/release/loomgicplugins-whisper"
+  ],
+  "timeoutSeconds": 3600,
+  "stallSeconds": 120,
+  "concurrency": 1,
+  "requirements": {
+    "cpu": 2,
+    "memoryMb": 1500,
+    "maxForks": 1
+  },
+  "permissions": {
+    "env": [
+      "LOOMGIC_MODELS"
+    ],
+    "network": [
+      "huggingface.co",
+      "us.aws.cdn.hf.co",
+      "cas-bridge.xethub.hf.co"
+    ],
+    "write": [
+      "~/.loomgic/models"
+    ]
+  },
+  "actions": {
+    "transcribe": {
+      "description": "Writes down the sentences said in a video or a sound, with the time each starts and ends. The core may run it a window of the media at a time and join the result: the sentences are joined, text is put together from them and durationMs is the whole media's; language and model are the first window's.",
+      "title": "Transcribe speech",
+      "icon": "speech",
+      "inputs": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "title": "Video or sound",
+            "type": [
+              "object",
+              "string"
+            ],
+            "description": "The video or sound: an object with an absolute file path (a stored file, or a video as media.open gives it) or a path in text.",
+            "x-ui": {
+              "group": "everyday"
+            }
+          },
+          "model": {
+            "title": "Model",
+            "type": "string",
+            "maxLength": 200,
+            "description": "The speech model: tiny, base, small, medium, large-v3 or large-v3-turbo, with .en for English only on the first four (default base). Downloaded once, on first use.",
+            "default": "base",
+            "x-ui": {
+              "group": "everyday",
+              "widget": "select",
+              "type": "speechModel"
+            },
+            "enum": [
+              "tiny",
+              "tiny.en",
+              "base",
+              "base.en",
+              "small",
+              "small.en",
+              "medium",
+              "medium.en",
+              "large-v3",
+              "large-v3-turbo"
+            ]
+          },
+          "language": {
+            "title": "Language spoken",
+            "type": "string",
+            "description": "The language as a code such as en or pt (default: found out from the first seconds).",
+            "x-ui": {
+              "group": "everyday",
+              "widget": "select",
+              "type": "language"
+            },
+            "enum": [
+              "en",
+              "zh",
+              "de",
+              "es",
+              "ru",
+              "ko",
+              "fr",
+              "ja",
+              "pt",
+              "tr",
+              "pl",
+              "ca",
+              "nl",
+              "ar",
+              "sv",
+              "it",
+              "id",
+              "hi",
+              "fi",
+              "vi",
+              "he",
+              "uk",
+              "el",
+              "ms",
+              "cs",
+              "ro",
+              "da",
+              "hu",
+              "ta",
+              "no",
+              "th",
+              "ur",
+              "hr",
+              "bg",
+              "lt",
+              "la",
+              "mi",
+              "ml",
+              "cy",
+              "sk",
+              "te",
+              "fa",
+              "lv",
+              "bn",
+              "sr",
+              "az",
+              "sl",
+              "kn",
+              "et",
+              "mk",
+              "br",
+              "eu",
+              "is",
+              "hy",
+              "ne",
+              "mn",
+              "bs",
+              "kk",
+              "sq",
+              "sw",
+              "gl",
+              "mr",
+              "pa",
+              "si",
+              "km",
+              "sn",
+              "yo",
+              "so",
+              "af",
+              "oc",
+              "ka",
+              "be",
+              "tg",
+              "sd",
+              "gu",
+              "am",
+              "yi",
+              "lo",
+              "uz",
+              "fo",
+              "ht",
+              "ps",
+              "tk",
+              "nn",
+              "mt",
+              "sa",
+              "lb",
+              "my",
+              "bo",
+              "tl",
+              "mg",
+              "as",
+              "tt",
+              "haw",
+              "ln",
+              "ha",
+              "ba",
+              "jw",
+              "su",
+              "yue"
+            ]
+          },
+          "skipSilence": {
+            "title": "Skip silence",
+            "type": "boolean",
+            "description": "Leave out every stretch the model thinks is most likely silence, even when it is sure of its words. It can drop quiet speech (default false). Without it, a stretch is still left out when the model thinks it is silence and is unsure of its words (see noSpeechThreshold).",
+            "default": false,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "vad": {
+            "title": "Find the speech first",
+            "type": "boolean",
+            "description": "Find where someone speaks first (Silero voice activity detection, a 0.9 MB model downloaded once) and give Whisper only the speech, so it does not write words in silence or noise (default true).",
+            "default": true,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "vadThreshold": {
+            "title": "Speech threshold",
+            "type": "number",
+            "description": "How sure the voice activity detection must be that a moment is speech, 0.05 to 0.95 (default 0.5). Lower keeps quieter speech and more noise.",
+            "default": 0.5,
+            "minimum": 0.05,
+            "maximum": 0.95,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "noSpeechThreshold": {
+            "title": "No-speech threshold",
+            "type": "number",
+            "description": "A sentence the model thinks is silence more often than this, 0 to 1, and whose words are under logprobThreshold, is left out as invented (default 0.6).",
+            "default": 0.6,
+            "minimum": 0,
+            "maximum": 1,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "logprobThreshold": {
+            "title": "Word confidence threshold",
+            "type": "number",
+            "description": "The mean log probability of a sentence's words, -10 to 0, under which a likely silent sentence is left out (default -1).",
+            "default": -1,
+            "minimum": -10,
+            "maximum": 0,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "words": {
+            "title": "Give each word its time",
+            "type": "boolean",
+            "description": "Give each sentence its words, with their own start and end time and confidence (default false).",
+            "default": false,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "prompt": {
+            "title": "Words to expect",
+            "type": "string",
+            "maxLength": 600,
+            "description": "Names or words the model should expect, such as ones it gets wrong (\"daygic, Ana Souza\"). Given to Whisper as its initial prompt; it steers the spelling, it does not force it. Empty for none.",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "beamSize": {
+            "title": "Search width",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "How many alternatives are weighed: more is slower and a little better (default 5).",
+            "default": 5,
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "device": {
+            "title": "Run on",
+            "type": "string",
+            "default": "auto",
+            "description": "Where the speech model runs: auto takes what loomgic grants (else the first graphics card); cpu always uses the processor; gpu or gpu:N asks for a graphics card through Vulkan (AMD, NVIDIA and Intel). A build without Vulkan runs on the processor and says so in device.fallback.",
+            "x-ui": {
+              "group": "advanced",
+              "type": "device"
+            },
+            "enum": [
+              "auto",
+              "cpu",
+              "gpu"
+            ]
+          }
+        },
+        "required": [
+          "media"
+        ],
+        "additionalProperties": false
+      },
+      "outputs": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "durationMs": {
+            "title": "Length of the sound",
+            "type": "integer",
+            "minimum": 0
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "text": {
+            "title": "Sentence",
+            "type": "string",
+            "description": "Everything said, the sentences joined."
+          },
+          "sentences": {
+            "title": "Sentences",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "startMs": {
+                  "title": "Start of the sentence",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "endMs": {
+                  "title": "End of the sentence",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "text": {
+                  "title": "Sentence",
+                  "type": "string"
+                },
+                "confidence": {
+                  "title": "Confidence",
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "words": {
+                  "title": "Give the words",
+                  "type": "array",
+                  "description": "Only when words is true: the words of the sentence, in order.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "startMs": {
+                        "title": "Start of the sentence",
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "endMs": {
+                        "title": "End of the sentence",
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "text": {
+                        "title": "Sentence",
+                        "type": "string"
+                      },
+                      "confidence": {
+                        "title": "Confidence",
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "startMs",
+                      "endMs",
+                      "text",
+                      "confidence"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "startMs",
+                "endMs",
+                "text",
+                "confidence"
+              ]
+            },
+            "x-ui": {
+              "type": "transcript"
+            }
+          },
+          "device": {
+            "title": "What it ran on",
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What the model ran on: device (cpu or vulkan:N), name (null: not known) and fallback (why a card was not used, if one was asked for or granted).",
+            "properties": {
+              "device": {
+                "title": "Device",
+                "type": "string",
+                "x-ui": {
+                  "kind": "text"
+                }
+              },
+              "name": {
+                "title": "Graphics card",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ui": {
+                  "kind": "text"
+                }
+              },
+              "fallback": {
+                "title": "Why not the graphics card",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-ui": {
+                  "kind": "text"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "language",
+          "durationMs",
+          "text",
+          "sentences",
+          "device"
+        ]
+      },
+      "wants": {
+        "media": {
+          "media": "audio",
+          "sampleRate": 16000,
+          "channels": 1
+        }
+      },
+      "window": {
+        "minMs": 20000,
+        "maxMs": 120000,
+        "overlapMs": 5000,
+        "itemsAt": "sentences",
+        "joinText": {
+          "field": "text",
+          "from": "text",
+          "separator": " "
+        },
+        "durationAt": "durationMs"
+      },
+      "failures": [
+        {
+          "code": 400,
+          "description": "A param is wrong, or media is not sound loomgic decoded at 16 kHz."
+        },
+        {
+          "code": 422,
+          "description": "The model cannot be downloaded or kept (no network, no room)."
+        },
+        {
+          "code": 500,
+          "description": "whisper.cpp could not load the model or failed while it listened."
+        },
+        {
+          "code": "CANCELLED",
+          "description": "The call was cancelled."
+        }
+      ]
+    }
+  }
+}

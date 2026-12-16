@@ -3,6 +3,13 @@
   "version": "0.1.0",
   "title": "Thumbnails",
   "description": "Chooses the pictures that show a video best.",
+  "category": "pictures-files",
+  "tags": [
+    "thumbnail",
+    "contact sheet",
+    "pictures"
+  ],
+  "home": "home.md",
   "protocol": 2,
   "platforms": [
     "windows-x86_64",
@@ -13,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-thumbnail"
+    "../../dist/cargo/release/loomgicplugins-thumbnail"
   ],
   "timeoutSeconds": 600,
   "stallSeconds": 60,
@@ -26,7 +33,6 @@
     "pick": {
       "description": "Chooses the pictures that show a video best: sharp, well exposed, not a black or washed out frame, and not all from the same scene. Gives the times to take them at.",
       "title": "Pick the best pictures",
-      "category": "find",
       "icon": "image",
       "wants": {
         "media": {
@@ -45,7 +51,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a stored file or a video as media.open gives it, or a path in text. Loomas decodes a grey picture of it every second.",
+            "description": "The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes a grey picture of it every second.",
             "x-ui": {
               "group": "everyday"
             }
@@ -142,7 +148,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 404,
@@ -161,7 +167,6 @@
     "sheet": {
       "description": "Makes one picture that shows a video as a grid of small pictures from along it, spread from the start to the end, and says when each one is from. Use it to see a video at a glance.",
       "title": "Contact sheet",
-      "category": "media",
       "icon": "image",
       "wants": {
         "media": {
@@ -180,7 +185,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a stored file or a video as media.open gives it, or a path in text. Loomas decodes a colour picture of it every five seconds.",
+            "description": "The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes a colour picture of it every five seconds.",
             "x-ui": {
               "group": "everyday"
             }
@@ -302,7 +307,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or media is missing or not a video Loomas decoded for the plugin."
+          "description": "A param is wrong, or media is missing or not a video loomgic decoded for the plugin."
         },
         {
           "code": 404,

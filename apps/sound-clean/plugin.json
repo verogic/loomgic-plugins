@@ -3,11 +3,25 @@
   "version": "0.1.0",
   "title": "Sound cleaner",
   "description": "Takes steady noise (a hum, a fan, hiss) out of a sound and hands the cleaned sound to the next plugin.",
+  "category": "better-sound",
+  "tags": [
+    "noise",
+    "hum",
+    "hiss",
+    "denoise"
+  ],
+  "home": "home.md",
   "protocol": 2,
-  "platforms": ["windows-x86_64", "linux-x86_64", "linux-aarch64", "macos-aarch64", "macos-x86_64"],
+  "platforms": [
+    "windows-x86_64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "macos-aarch64",
+    "macos-x86_64"
+  ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-sound-clean"
+    "../../dist/cargo/release/loomgicplugins-sound-clean"
   ],
   "timeoutSeconds": 300,
   "concurrency": 4,
@@ -18,7 +32,6 @@
     "reduceNoise": {
       "description": "Takes steady noise (a hum, a fan, hiss) out of a sound and hands the cleaned sound to the next plugin.",
       "title": "Reduce noise",
-      "category": "transform",
       "icon": "sound-clean",
       "wants": {
         "audio": {
@@ -81,7 +94,7 @@
           "audio": {
             "title": "Cleaned sound",
             "type": "object",
-            "description": "The cleaned sound, described as Loomas describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only.",
+            "description": "The cleaned sound, described as loomgic describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only.",
             "x-ui": {
               "kind": "sound"
             }
@@ -113,7 +126,7 @@
         },
         {
           "code": 503,
-          "description": "Loomas gave the plugin no place to write the cleaned sound (it does not offer the outputs feature)."
+          "description": "loomgic gave the plugin no place to write the cleaned sound (it does not offer the outputs feature)."
         },
         {
           "code": "CANCELLED",

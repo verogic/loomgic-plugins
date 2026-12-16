@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-sentiment-analysis"
+name = "loomgicplugins-sentiment-analysis"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -12,6 +12,6 @@ kind = "app"
 ort = "=2.0.0-rc.15"
 serde_json = "1"
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
-loomasplugins-model-cache = { path = "../../libs/model-cache" }
-loomasplugins-onnx-device = { path = "../../libs/onnx-device" }
-loomasplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-model-cache = { path = "../../libs/model-cache" }
+loomgicplugins-onnx-device = { path = "../../libs/onnx-device" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }

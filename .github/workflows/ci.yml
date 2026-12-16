@@ -2,7 +2,7 @@
 # rewrite this file: put your own steps between the smith:slot markers, which are kept.
 name: ci
 
-run-name: ${{ inputs.release_bump != '' && format('ci · manual release {0}', inputs.release_bump) || github.event.pull_request.title || github.event.head_commit.message || 'ci' }}
+run-name: ${{ inputs.release_bump != '' && format('ci · manual release {0}', inputs.release_bump) || github.event.pull_request.title || 'ci' }}
 
 on:
   push:
@@ -37,7 +37,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   ci:
@@ -49,16 +49,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check out loomas-apps/Loomas
+      - name: Check out verogic/loomgic
         uses: actions/checkout@v7
         with:
-          repository: loomas-apps/Loomas
-          path: Loomas
+          repository: verogic/loomgic
+          path: loomgic
           ref: 'main'
-          token: ${{ secrets.LOOMAS_TOKEN }}
-      - name: Export LOOMAS
+          token: ${{ secrets.LOOMGIC_TOKEN }}
+      - name: Export LOOMGIC
         shell: bash
-        run: echo "LOOMAS=$GITHUB_WORKSPACE/Loomas" >> "$GITHUB_ENV"
+        run: echo "LOOMGIC=$GITHUB_WORKSPACE/loomgic" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -80,15 +80,22 @@ jobs:
           key: smith-pip-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'apps/speech-to-text/pyproject.toml') }}
           restore-keys: |
             smith-pip-${{ runner.os }}-
+      - name: Cache the smith the launcher downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.smith/versions
+          key: smith-versions-${{ runner.os }}-${{ runner.arch }}-3.9.0
       - name: Install smith
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ monosmith==2.0.0-beta.27
+          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ "monosmith>=3,<4" && SMITH_VERSION=3.9.0 smith --version
           smith --version
-      - name: Build Loomas
+      - name: Build loomgic
         shell: bash
-        working-directory: Loomas
-        run: cargo build --release -p loomas-cli
+        working-directory: loomgic
+        run: cargo build --release -p loomgic-cli
       # smith:slot before-setup
       # smith:slot-end before-setup
       - name: Setup
@@ -97,6 +104,8 @@ jobs:
         run: smith ci audit
       - name: Verify
         run: smith ci verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # smith:slot after-verify
       # smith:slot-end after-verify
       - name: Release preview
@@ -114,6 +123,7 @@ jobs:
           name: drop
           path: dist/drop
           if-no-files-found: ignore
+          retention-days: 7
       - name: Release
         id: release
         if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_bump != '')) && github.ref_name == 'main'
@@ -154,16 +164,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Check out loomas-apps/Loomas
+      - name: Check out verogic/loomgic
         uses: actions/checkout@v7
         with:
-          repository: loomas-apps/Loomas
-          path: Loomas
+          repository: verogic/loomgic
+          path: loomgic
           ref: 'main'
-          token: ${{ secrets.LOOMAS_TOKEN }}
-      - name: Export LOOMAS
+          token: ${{ secrets.LOOMGIC_TOKEN }}
+      - name: Export LOOMGIC
         shell: bash
-        run: echo "LOOMAS=$GITHUB_WORKSPACE/Loomas" >> "$GITHUB_ENV"
+        run: echo "LOOMGIC=$GITHUB_WORKSPACE/loomgic" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -171,15 +181,22 @@ jobs:
         with:
           toolchain: '1.99.1'
           components: 'clippy, rustfmt'
+      - name: Cache the smith the launcher downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.smith/versions
+          key: smith-versions-${{ runner.os }}-${{ runner.arch }}-3.9.0
       - name: Install smith
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ monosmith==2.0.0-beta.27
+          python -m pip install --disable-pip-version-check --index-url https://pypi.org/simple/ "monosmith>=3,<4" && SMITH_VERSION=3.9.0 smith --version
           smith --version
-      - name: Build Loomas
+      - name: Build loomgic
         shell: bash
-        working-directory: Loomas
-        run: cargo build --release -p loomas-cli
+        working-directory: loomgic
+        run: cargo build --release -p loomgic-cli
       - name: Setup
         run: smith ci setup --assets
       - name: Build and upload the release files

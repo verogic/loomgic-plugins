@@ -1,0 +1,19 @@
+[package]
+name = "loomgicplugins-speakers"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[package.metadata.smith]
+kind = "app"
+
+[dependencies]
+ort = "=2.0.0-rc.15"
+realfft = "3"
+serde_json = "1"
+loomgicplugins-model-cache = { path = "../../libs/model-cache" }
+loomgicplugins-onnx-device = { path = "../../libs/onnx-device" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-sound-reader = { path = "../../libs/sound-reader" }
+loomgicplugins-work-files = { path = "../../libs/work-files" }

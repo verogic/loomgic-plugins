@@ -1,5 +1,5 @@
 [package]
-name = "loomasplugins-thumbnail"
+name = "loomgicplugins-thumbnail"
 version = "0.0.0"
 edition = "2021"
 publish = false
@@ -10,6 +10,6 @@ kind = "app"
 
 [dependencies]
 serde_json = "1"
-loomasplugins-frame-reader = { path = "../../libs/frame-reader" }
-loomasplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
-loomasplugins-work-files = { path = "../../libs/work-files" }
+loomgicplugins-frame-reader = { path = "../../libs/frame-reader" }
+loomgicplugins-plugin-sdk = { path = "../../libs/plugin-sdk" }
+loomgicplugins-work-files = { path = "../../libs/work-files" }

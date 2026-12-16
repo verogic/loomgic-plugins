@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "title": "Find the movements of people",
   "description": "Follows the bodies of the people in a video and lists what moved: fast arms and legs, a striking motion towards another person, a fall, a person on the ground. It sees bodies, never faces or names, and it says what moved, never what it means.",
+  "category": "seen",
+  "tags": [
+    "pose",
+    "body",
+    "falls",
+    "fights"
+  ],
+  "home": "home.md",
   "protocol": 2,
   "platforms": [
     "windows-x86_64",
@@ -12,7 +20,7 @@
   ],
   "effect": "pure",
   "command": [
-    "../../dist/cargo/release/loomasplugins-movement"
+    "../../dist/cargo/release/loomgicplugins-movement"
   ],
   "timeoutSeconds": 3600,
   "stallSeconds": 120,
@@ -23,7 +31,7 @@
   },
   "permissions": {
     "env": [
-      "LOOMAS_MODELS"
+      "LOOMGIC_MODELS"
     ],
     "network": [
       "huggingface.co",
@@ -32,14 +40,13 @@
       "download.openmmlab.com"
     ],
     "write": [
-      "~/.loomas/models"
+      "~/.loomgic/models"
     ]
   },
   "actions": {
     "find": {
       "title": "Find the movements",
-      "description": "Lists the movements of the people in a video: when each starts and ends, what was seen, how sure the measurement is, and which person (a number for this run, never an identity). Loomas gives it five pictures a second. It finds the keypoints of each body (shoulders, elbows, wrists, hips, knees, ankles), follows each person from picture to picture, and measures how fast the hands and feet move compared with the body, in torso lengths a second. It says what moved, never what it means: a fast arm is not an attack, a person on the ground is not hurt. The limits are guesses that were checked on made-up movements only, not on real footage: raise or lower them (armSpeed, legSpeed) after trying it on your own videos.",
-      "category": "analyse",
+      "description": "Lists the movements of the people in a video: when each starts and ends, what was seen, how sure the measurement is, and which person (a number for this run, never an identity). loomgic gives it five pictures a second. It finds the keypoints of each body (shoulders, elbows, wrists, hips, knees, ankles), follows each person from picture to picture, and measures how fast the hands and feet move compared with the body, in torso lengths a second. It says what moved, never what it means: a fast arm is not an attack, a person on the ground is not hurt. The limits are guesses that were checked on made-up movements only, not on real footage: raise or lower them (armSpeed, legSpeed) after trying it on your own videos.",
       "icon": "person",
       "wants": {
         "media": {
@@ -58,7 +65,7 @@
               "object",
               "string"
             ],
-            "description": "The video: a video as media.open gives it, or a stored file. Loomas decodes five colour pictures a second of it.",
+            "description": "The video: a video as media.open gives it, or a stored file. loomgic decodes five colour pictures a second of it.",
             "x-ui": {
               "group": "everyday"
             }
@@ -91,7 +98,7 @@
               5
             ],
             "default": 5,
-            "description": "How many of the five pictures a second Loomas decodes are looked at. 5 catches a strike or a fall that lasts a quarter of a second; 2.5 is twice as fast and misses the quickest; 1 only finds slow things and states. More than 5 is not offered: the number of pictures is set by what Loomas decodes for this plugin.",
+            "description": "How many of the five pictures a second loomgic decodes are looked at. 5 catches a strike or a fall that lasts a quarter of a second; 2.5 is twice as fast and misses the quickest; 1 only finds slow things and states. More than 5 is not offered: the number of pictures is set by what loomgic decodes for this plugin.",
             "x-ui": {
               "group": "advanced"
             }
@@ -185,14 +192,15 @@
               "gpu"
             ],
             "default": "auto",
-            "description": "Where the networks run: auto takes what Loomas grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card.",
+            "description": "Where the networks run: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card.",
             "x-ui": {
               "group": "advanced",
               "enumTitles": {
                 "auto": "Automatic",
                 "cpu": "Processor",
                 "gpu": "Graphics card"
-              }
+              },
+              "type": "device"
             }
           }
         },
@@ -268,7 +276,7 @@
               ]
             },
             "x-ui": {
-              "type": "timedLabel"
+              "type": "movements"
             }
           },
           "people": {
@@ -344,7 +352,7 @@
       "failures": [
         {
           "code": 400,
-          "description": "A param is wrong, or the media is not a video Loomas decoded for this plugin."
+          "description": "A param is wrong, or the media is not a video loomgic decoded for this plugin."
         },
         {
           "code": 422,

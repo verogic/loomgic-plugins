@@ -1,6 +1,6 @@
 # speech-to-text
 
-The sentences said in a video or a sound, with the time each one starts and ends. A Loomas plugin written in **Python**, because that is where the speech recognition is: it uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the Whisper models on CTranslate2), which runs on an ordinary processor and reads the sound of most video and audio files by itself.
+The sentences said in a video or a sound, with the time each one starts and ends. A loomgic plugin written in **Python**, because that is where the speech recognition is: it uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (the Whisper models on CTranslate2), which runs on an ordinary processor and reads the sound of most video and audio files by itself.
 
 ## `detectLanguage`
 
@@ -31,7 +31,7 @@ It gives:
 | `skipSilence` | skip the stretches with no speech (default `false`): it stops the model from inventing words in silence, but it can drop speech that sits over loud music (on the Sintel trailer it lost 3 of 5 sentences) |
 | `words` | give each sentence its `words`, each with `startMs`, `endMs`, `text` and `confidence` (default false) |
 | `beamSize` | how many alternatives are weighed, 1 to 10 (default 5) |
-| `device` | `auto` (default: what Loomas grants), `cpu`, `gpu` or `gpu:N`; see [the graphics card](#the-graphics-card) |
+| `device` | `auto` (default: what loomgic grants), `cpu`, `gpu` or `gpu:N`; see [the graphics card](#the-graphics-card) |
 
 It gives:
 
@@ -53,7 +53,7 @@ A sentence ends at a full stop, a question mark or an exclamation mark (not afte
 
 ## The graphics card
 
-`transcribe` and `detectLanguage` take a `device` and answer with a `device` field that says what ran: `{ device: "cpu" | "cuda:0", name, fallback }`. With `auto` the plugin takes the device Loomas grants (`LOOMAS_GPU`, see the manual page on the graphics card). The speech library, CTranslate2, runs on the processor and on NVIDIA cards (CUDA), and nowhere else. So on an NVIDIA card the model runs there with 16-bit numbers, and on an AMD or Intel card, or when the card cannot start, it runs on the processor and `fallback` says why. The run does not fail. This route is built and tested with stand-ins, and has not been measured on an NVIDIA card.
+`transcribe` and `detectLanguage` take a `device` and answer with a `device` field that says what ran: `{ device: "cpu" | "cuda:0", name, fallback }`. With `auto` the plugin takes the device loomgic grants (`LOOMGIC_GPU`, see the manual page on the graphics card). The speech library, CTranslate2, runs on the processor and on NVIDIA cards (CUDA), and nowhere else. So on an NVIDIA card the model runs there with 16-bit numbers, and on an AMD or Intel card, or when the card cannot start, it runs on the processor and `fallback` says why. The run does not fail. This route is built and tested with stand-ins, and has not been measured on an NVIDIA card.
 
 ## Failures
 
@@ -69,7 +69,7 @@ python -m venv .venv
 pip install -e apps/speech-to-text
 ```
 
-`plugin.json` starts `python -m loomasplugins_speech_to_text`, so run Loomas from a shell where that `python` is the one with the package (the environment above, activated). In this repository, smith's own `.venv` at the root works the same way.
+`plugin.json` starts `python -m loomgicplugins_speech_to_text`, so run loomgic from a shell where that `python` is the one with the package (the environment above, activated). In this repository, smith's own `.venv` at the root works the same way.
 
 The first call downloads the model (once; it goes to the Hugging Face cache folder of the user) and loads it, which takes a while; later calls in the same run reuse it. Nothing leaves the machine except that download: the recording is never uploaded.
 
@@ -77,5 +77,5 @@ The first call downloads the model (once; it goes to the Hugging Face cache fold
 
 - Only one call is served at a time (`concurrency` 1): a model uses all the processor cores already.
 - The speech is recognised on the processor with 8-bit numbers (`int8`). A graphics card would be faster; it is not used yet.
-- To try it on a real recording, set `LOOMASPLUGINS_SPEECH_SAMPLE` to a video or sound with English speech and run `smith test -p speech-to-text`: one test then runs a real model (it is skipped otherwise).
+- To try it on a real recording, set `LOOMGICPLUGINS_SPEECH_SAMPLE` to a video or sound with English speech and run `smith test -p speech-to-text`: one test then runs a real model (it is skipped otherwise).
 - Names, numbers and punctuation are what the model writes; check anything that matters.
