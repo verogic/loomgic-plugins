@@ -4,7 +4,7 @@
 # the thread that serves a call hung on Windows while the main thread waited on the pipe.
 import faster_whisper  # noqa: F401  # type: ignore[import-untyped]
 
-from .actions import run_action
-from .serve import serve_stdio
+from .features.actions import run_action
+from .features.serve import serve_stdio
 
 serve_stdio(run_action)

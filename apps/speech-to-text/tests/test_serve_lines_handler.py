@@ -3,7 +3,7 @@ import threading
 import time
 from typing import Any
 
-from loomgicplugins_speech_to_text.serve import Call, Failure, serve_lines
+from loomgicplugins_speech_to_text.features.serve import Call, Failure, serve_lines
 
 
 def plugin(action: str, params: dict[str, Any], cancel: threading.Event) -> dict[str, Any]:
