@@ -1,4 +1,7 @@
 use crate::shared::geometry::Vec3;
+use crate::shared::smoothing::{fill_gaps, window};
+
+use super::bone_lengths_algorithm::measure_bone_lengths;
 
 use super::points_model::{point as p, Points, POINTS, SEEN};
 
@@ -61,7 +64,8 @@ const LIMBS: [Bone; 20] = [
 ];
 
 /// The torso: the line from the right hip to the left hip, the line from the right shoulder to the
-/// left shoulder, and the spine from the middle of the hips to the neck.
+/// left shoulder, and the spine from the middle of the hips to the neck. These and the limb lengths
+/// are the first guesses (anatomy tables); the lengths used are measured from the video.
 const HIP_WIDTH: f64 = 0.17;
 const SHOULDER_WIDTH: f64 = 0.26;
 const SPINE: f64 = 0.288;
@@ -122,17 +126,56 @@ struct Torso {
 ///
 /// The 3D points and the scale of each picture.
 pub fn lift_depth(frames: &[Points], height: f64) -> Lifted {
-    let scale = estimate_scale(frames, height);
-    let torsos = solve_torso(frames, &scale, height);
+    // The bones that lie flat in the picture often enough to be measured: the torso and the legs.
+    // The others (the arms, often held in front, the head, the feet) keep their table lengths.
+    let leg = |at: usize| (LIMBS[at].parent, LIMBS[at].child, LIMBS[at].length * height);
+    let measured = measure_bone_lengths(
+        frames,
+        height,
+        &[
+            (p::RIGHT_HIP, p::LEFT_HIP, HIP_WIDTH * height),
+            (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, SHOULDER_WIDTH * height),
+            (p::MID_HIP, p::NECK, SPINE * height),
+            leg(6),
+            leg(7),
+            leg(8),
+            leg(9),
+        ],
+    );
+    let torso_lengths = [measured[0], measured[1], measured[2]];
+    let mut lengths: Vec<f64> = LIMBS.iter().map(|limb| limb.length * height).collect();
+    lengths[6..10].copy_from_slice(&measured[3..7]);
+    // The torso, the thighs and the shins set the scale.
+    let checks: Vec<(usize, usize, f64)> = (0..7)
+        .map(|at| match at {
+            0 => (p::RIGHT_HIP, p::LEFT_HIP, measured[0]),
+            1 => (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, measured[1]),
+            2 => (p::MID_HIP, p::NECK, measured[2]),
+            _ => (LIMBS[at + 3].parent, LIMBS[at + 3].child, measured[at]),
+        })
+        .collect();
+    let scale = estimate_scale(frames, &checks);
+    let torsos = solve_torso(frames, &scale, height, torso_lengths);
     let mut points: Vec<[Option<Vec3>; POINTS]> = frames
         .iter()
         .zip(&scale)
         .zip(&torsos)
-        .map(|((frame, &s), torso)| torso_points(frame, s, height, torso.1))
+        .map(|((frame, &s), torso)| torso_points(frame, s, torso_lengths, torso.1))
         .collect();
     let frames_torso: Vec<Torso> = torsos.iter().map(|(torso, _)| *torso).collect();
-    for limb in LIMBS.iter().filter(|limb| limb.parent != limb.child) {
-        solve_limb(frames, &scale, height, limb, &frames_torso, &mut points);
+    for (at, limb) in LIMBS.iter().enumerate() {
+        if limb.parent == limb.child {
+            continue;
+        }
+        let length = lengths[at];
+        solve_limb(
+            frames,
+            &scale,
+            height,
+            (limb, length),
+            &frames_torso,
+            &mut points,
+        );
     }
     for limb in LIMBS.iter().filter(|limb| limb.parent == limb.child) {
         // Eyes and ears: at the depth of the nose, for the turn of the head.
@@ -154,27 +197,16 @@ fn seen_length(frame: &Points, a: usize, b: usize, least: f64) -> Option<f64> {
         .then(|| ((pa.x - pb.x).powi(2) + (pa.y - pb.y).powi(2)).sqrt())
 }
 
-/// The pixels per metre of each picture: the smallest that lets the torso, the thighs and the shins
-/// fit their lengths, then the largest over a third of a second around it, then the mean over
-/// half a second (people do not come closer to the camera in a jump).
-fn estimate_scale(frames: &[Points], height: f64) -> Vec<f64> {
-    let checks: [(usize, usize, f64); 7] = [
-        (p::RIGHT_HIP, p::LEFT_HIP, HIP_WIDTH),
-        (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, SHOULDER_WIDTH),
-        (p::MID_HIP, p::NECK, SPINE),
-        (p::LEFT_HIP, p::LEFT_KNEE, 0.245),
-        (p::RIGHT_HIP, p::RIGHT_KNEE, 0.245),
-        (p::LEFT_KNEE, p::LEFT_ANKLE, 0.246),
-        (p::RIGHT_KNEE, p::RIGHT_ANKLE, 0.246),
-    ];
+/// The pixels per metre of each picture: the smallest that lets every bone of `checks` (from, to,
+/// length in metres) fit its length, then the largest over a third of a second around it, then the
+/// mean over half a second (people do not come closer to the camera in a jump).
+fn estimate_scale(frames: &[Points], checks: &[(usize, usize, f64)]) -> Vec<f64> {
     let raw: Vec<Option<f64>> = frames
         .iter()
         .map(|frame| {
             checks
                 .iter()
-                .filter_map(|&(a, b, share)| {
-                    seen_length(frame, a, b, 0.5).map(|d| d / (share * height))
-                })
+                .filter_map(|&(a, b, length)| seen_length(frame, a, b, 0.5).map(|d| d / length))
                 .fold(None, |best: Option<f64>, value| {
                     Some(best.map_or(value, |b| b.max(value)))
                 })
@@ -187,42 +219,6 @@ fn estimate_scale(frames: &[Points], height: f64) -> Vec<f64> {
     window(&widest, 7, |values| {
         values.iter().sum::<f64>() / values.len() as f64
     })
-}
-
-/// The values with each gap filled from its neighbours (the nearest value at either end; 100 pixels
-/// per metre when nothing was seen at all).
-fn fill_gaps(values: &[Option<f64>]) -> Vec<f64> {
-    let known: Vec<(usize, f64)> = values
-        .iter()
-        .enumerate()
-        .filter_map(|(at, value)| value.map(|v| (at, v)))
-        .collect();
-    if known.is_empty() {
-        return vec![100.0; values.len()];
-    }
-    (0..values.len())
-        .map(|at| match known.binary_search_by(|(k, _)| k.cmp(&at)) {
-            Ok(found) => known[found].1,
-            Err(0) => known[0].1,
-            Err(after) if after == known.len() => known[after - 1].1,
-            Err(after) => {
-                let (a, va) = known[after - 1];
-                let (b, vb) = known[after];
-                va + (vb - va) * (at - a) as f64 / (b - a) as f64
-            }
-        })
-        .collect()
-}
-
-/// `reduce` of the values within `radius` of each place.
-fn window(values: &[f64], radius: usize, reduce: impl Fn(&[f64]) -> f64) -> Vec<f64> {
-    (0..values.len())
-        .map(|at| {
-            let from = at.saturating_sub(radius);
-            let to = (at + radius + 1).min(values.len());
-            reduce(&values[from..to])
-        })
-        .collect()
 }
 
 /// The depth difference of a bone `length` metres long whose picture is `d` pixels long.
@@ -243,7 +239,12 @@ fn direction(frame: &Points, a: usize, b: usize, s: f64, length: f64, sign: f64)
 
 /// The eight ways the torso can sit in each picture (the depth signs of the hip line, the
 /// shoulder line and the spine), chosen for the whole video with the Viterbi algorithm.
-fn solve_torso(frames: &[Points], scale: &[f64], height: f64) -> Vec<(Torso, [f64; 3])> {
+fn solve_torso(
+    frames: &[Points],
+    scale: &[f64],
+    height: f64,
+    lengths: [f64; 3],
+) -> Vec<(Torso, [f64; 3])> {
     const SIGNS: [f64; 2] = [1.0, -1.0];
     let states: Vec<[f64; 3]> = SIGNS
         .iter()
@@ -255,23 +256,16 @@ fn solve_torso(frames: &[Points], scale: &[f64], height: f64) -> Vec<(Torso, [f6
         .collect();
     let bones = |frame: &Points, s: f64, state: &[f64; 3]| {
         [
-            direction(
-                frame,
-                p::RIGHT_HIP,
-                p::LEFT_HIP,
-                s,
-                HIP_WIDTH * height,
-                state[0],
-            ),
+            direction(frame, p::RIGHT_HIP, p::LEFT_HIP, s, lengths[0], state[0]),
             direction(
                 frame,
                 p::RIGHT_SHOULDER,
                 p::LEFT_SHOULDER,
                 s,
-                SHOULDER_WIDTH * height,
+                lengths[1],
                 state[1],
             ),
-            direction(frame, p::MID_HIP, p::NECK, s, SPINE * height, state[2]),
+            direction(frame, p::MID_HIP, p::NECK, s, lengths[2], state[2]),
         ]
     };
     let candidates: Vec<Vec<[Vec3; 3]>> = frames
@@ -360,19 +354,17 @@ fn torso_cost(frame: &Points, s: f64, height: f64, bones: &[Vec3; 3]) -> f64 {
 
 /// The torso keypoints in 3D for one picture: the middle of the hips at depth 0, the hips and the
 /// shoulders either side of their middles.
-fn torso_points(frame: &Points, s: f64, height: f64, signs: [f64; 3]) -> [Option<Vec3>; POINTS] {
+fn torso_points(
+    frame: &Points,
+    s: f64,
+    lengths: [f64; 3],
+    signs: [f64; 3],
+) -> [Option<Vec3>; POINTS] {
     let mut at = [None; POINTS];
     let flat = |i: usize| Vec3::new(frame[i].x / s, frame[i].y / s, 0.0);
     let middle = flat(p::MID_HIP);
     at[p::MID_HIP] = Some(middle);
-    let hip_line = direction(
-        frame,
-        p::RIGHT_HIP,
-        p::LEFT_HIP,
-        s,
-        HIP_WIDTH * height,
-        signs[0],
-    );
+    let hip_line = direction(frame, p::RIGHT_HIP, p::LEFT_HIP, s, lengths[0], signs[0]);
     at[p::LEFT_HIP] = Some(Vec3::new(
         flat(p::LEFT_HIP).x,
         flat(p::LEFT_HIP).y,
@@ -383,7 +375,7 @@ fn torso_points(frame: &Points, s: f64, height: f64, signs: [f64; 3]) -> [Option
         flat(p::RIGHT_HIP).y,
         -hip_line.z / 2.0,
     ));
-    let spine = direction(frame, p::MID_HIP, p::NECK, s, SPINE * height, signs[2]);
+    let spine = direction(frame, p::MID_HIP, p::NECK, s, lengths[2], signs[2]);
     let neck = middle + spine;
     at[p::NECK] = Some(neck);
     let shoulders = direction(
@@ -391,7 +383,7 @@ fn torso_points(frame: &Points, s: f64, height: f64, signs: [f64; 3]) -> [Option
         p::RIGHT_SHOULDER,
         p::LEFT_SHOULDER,
         s,
-        SHOULDER_WIDTH * height,
+        lengths[1],
         signs[1],
     );
     at[p::LEFT_SHOULDER] = Some(Vec3::new(
@@ -412,11 +404,10 @@ fn solve_limb(
     frames: &[Points],
     scale: &[f64],
     height: f64,
-    limb: &Bone,
+    (limb, length): (&Bone, f64),
     torsos: &[Torso],
     points: &mut [[Option<Vec3>; POINTS]],
 ) {
-    let length = limb.length * height;
     let candidates: Vec<[Vec3; 2]> = frames
         .iter()
         .zip(scale)
