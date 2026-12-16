@@ -26,8 +26,8 @@ class Call(threading.Event):
     ) -> None:
         super().__init__()
         self._notify = notify
-        #: The device word loomgic grants for models (`auto`, `cpu`, `gpu` or `gpu:N`), from `hello`;
-        #: `None` when it granted nothing.
+        #: The device word loomgic grants for models (`auto`, `cpu`, `gpu` or `gpu:N`), from
+        #: `hello`; `None` when it granted nothing.
         self.granted_device = granted_device
 
     def progress(self, message: str = "") -> None:
