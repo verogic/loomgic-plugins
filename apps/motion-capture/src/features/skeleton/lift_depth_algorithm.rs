@@ -1,7 +1,9 @@
 use crate::shared::geometry::Vec3;
 use crate::shared::smoothing::{fill_gaps, window};
 
+use super::balance_algorithm::off_balance;
 use super::bone_lengths_algorithm::measure_bone_lengths;
+use super::camera_tilt_algorithm::camera_up;
 
 use super::points_model::{point as p, Points, POINTS, SEEN};
 
@@ -74,6 +76,18 @@ const SPINE: f64 = 0.288;
 const SMOOTHNESS: f64 = 4.0;
 /// How much breaking a body rule costs.
 const RULE: f64 = 3.0;
+/// How much a depth that the depth map clearly contradicts costs, for a bone pointing straight
+/// along the camera's line of sight.
+const MAP: f64 = 4.0;
+/// How much a pose whose centre of mass lies beyond the feet costs, for each tenth of a metre
+/// (up to three tenths, so that a jump is not forced down).
+const BALANCE: f64 = 2.0;
+/// The places in [`LIMBS`] of the left thigh, the left shin, the right thigh and the right shin,
+/// which are chosen together so that the body keeps its balance.
+const LEGS: [usize; 4] = [6, 7, 8, 9];
+/// The nearness difference (in shares of the person's spread) from which the depth map counts in
+/// full; a smaller difference counts in proportion.
+const MAP_CLEAR: f64 = 0.3;
 /// The cosines of the largest bends of the knee (160°) and the elbow (150°), and how much more a
 /// bend past them costs (their range is short, so the cost rises fast).
 const KNEE_FOLD: f64 = -0.94;
@@ -98,6 +112,9 @@ pub struct Lifted {
     pub points: Vec<[Option<Vec3>; POINTS]>,
     /// For each picture, the pixels per metre used.
     pub scale: Vec<f64>,
+    /// For each picture, how far in metres the centre of mass lies beyond the feet that carry
+    /// it (0 when balanced or when it cannot be told): a pose no one can hold.
+    pub off_balance: Vec<f64>,
 }
 
 /// The orthogonal frame of the torso in one picture: `left`, `up` and `forward` of the body.
@@ -121,11 +138,18 @@ struct Torso {
 ///
 /// - `frames`: the cleaned keypoints, one entry per picture, in pixels.
 /// - `height`: the height of the person in metres.
+/// - `nearness`: when a depth map was read, how near each keypoint is to the camera in each
+///   picture (larger is nearer, in shares of the person's spread). A depth that the map
+///   contradicts costs more in the choice, so the map decides where the rules only guess.
 ///
 /// # Returns
 ///
 /// The 3D points and the scale of each picture.
-pub fn lift_depth(frames: &[Points], height: f64) -> Lifted {
+pub fn lift_depth(
+    frames: &[Points],
+    height: f64,
+    nearness: Option<&[[Option<f64>; POINTS]]>,
+) -> Lifted {
     // The bones that lie flat in the picture often enough to be measured: the torso and the legs.
     // The others (the arms, often held in front, the head, the feet) keep their table lengths.
     let leg = |at: usize| (LIMBS[at].parent, LIMBS[at].child, LIMBS[at].length * height);
@@ -155,7 +179,7 @@ pub fn lift_depth(frames: &[Points], height: f64) -> Lifted {
         })
         .collect();
     let scale = estimate_scale(frames, &checks);
-    let torsos = solve_torso(frames, &scale, height, torso_lengths);
+    let torsos = solve_torso(frames, &scale, height, torso_lengths, nearness);
     let mut points: Vec<[Option<Vec3>; POINTS]> = frames
         .iter()
         .zip(&scale)
@@ -163,8 +187,21 @@ pub fn lift_depth(frames: &[Points], height: f64) -> Lifted {
         .map(|((frame, &s), torso)| torso_points(frame, s, torso_lengths, torso.1))
         .collect();
     let frames_torso: Vec<Torso> = torsos.iter().map(|(torso, _)| *torso).collect();
+    // The phone may point up or down: the floor is judged against the spine of standing pictures.
+    let up = camera_up(frames, &points);
     for (at, limb) in LIMBS.iter().enumerate() {
-        if limb.parent == limb.child {
+        if at == LEGS[0] {
+            solve_legs(
+                frames,
+                &scale,
+                (height, up),
+                &lengths,
+                nearness,
+                &frames_torso,
+                &mut points,
+            );
+        }
+        if limb.parent == limb.child || LEGS.contains(&at) {
             continue;
         }
         let length = lengths[at];
@@ -173,6 +210,7 @@ pub fn lift_depth(frames: &[Points], height: f64) -> Lifted {
             &scale,
             height,
             (limb, length),
+            nearness,
             &frames_torso,
             &mut points,
         );
@@ -187,7 +225,15 @@ pub fn lift_depth(frames: &[Points], height: f64) -> Lifted {
             }
         }
     }
-    Lifted { points, scale }
+    let off_balance = points
+        .iter()
+        .map(|frame| off_balance(frame, height, up).unwrap_or(0.0))
+        .collect();
+    Lifted {
+        points,
+        scale,
+        off_balance,
+    }
 }
 
 /// The pixel length of the line between two points, when both were seen.
@@ -244,6 +290,7 @@ fn solve_torso(
     scale: &[f64],
     height: f64,
     lengths: [f64; 3],
+    nearness: Option<&[[Option<f64>; POINTS]]>,
 ) -> Vec<(Torso, [f64; 3])> {
     const SIGNS: [f64; 2] = [1.0, -1.0];
     let states: Vec<[f64; 3]> = SIGNS
@@ -277,10 +324,17 @@ fn solve_torso(
         .iter()
         .zip(scale)
         .zip(&candidates)
-        .map(|((frame, &s), options)| {
+        .enumerate()
+        .map(|(t, ((frame, &s), options))| {
+            let near = nearness.and_then(|all| all.get(t));
             options
                 .iter()
-                .map(|bones| torso_cost(frame, s, height, bones))
+                .map(|bones| {
+                    torso_cost(frame, s, height, bones)
+                        + map_cost(near, p::RIGHT_HIP, p::LEFT_HIP, bones[0])
+                        + map_cost(near, p::RIGHT_SHOULDER, p::LEFT_SHOULDER, bones[1])
+                        + map_cost(near, p::MID_HIP, p::NECK, bones[2])
+                })
                 .collect()
         })
         .collect();
@@ -405,6 +459,7 @@ fn solve_limb(
     scale: &[f64],
     height: f64,
     (limb, length): (&Bone, f64),
+    nearness: Option<&[[Option<f64>; POINTS]]>,
     torsos: &[Torso],
     points: &mut [[Option<Vec3>; POINTS]],
 ) {
@@ -421,9 +476,14 @@ fn solve_limb(
     let unary: Vec<Vec<f64>> = (0..frames.len())
         .map(|t| {
             let weight = frames[t][limb.child].score.clamp(0.1, 1.0);
+            let near = nearness.and_then(|all| all.get(t));
             candidates[t]
                 .iter()
-                .map(|&dir| rule_cost(limb, dir, &torsos[t], &points[t], height) * weight)
+                .map(|&dir| {
+                    (rule_cost(limb, dir, &torsos[t], &points[t], height)
+                        + map_cost(near, limb.parent, limb.child, dir))
+                        * weight
+                })
                 .collect()
         })
         .collect();
@@ -436,6 +496,85 @@ fn solve_limb(
             points[t][limb.child] = Some(parent + candidates[t][state]);
         }
     }
+}
+
+/// Chooses the depth signs of both legs together (sixteen ways in each picture) for the whole
+/// video, so that besides the rules, the depth map and smooth motion, the centre of mass stays
+/// over the feet; then places the knees and the ankles.
+fn solve_legs(
+    frames: &[Points],
+    scale: &[f64],
+    (height, up): (f64, Vec3),
+    lengths: &[f64],
+    nearness: Option<&[[Option<f64>; POINTS]]>,
+    torsos: &[Torso],
+    points: &mut [[Option<Vec3>; POINTS]],
+) {
+    let candidates: Vec<[[Vec3; 2]; 4]> = frames
+        .iter()
+        .zip(scale)
+        .map(|(frame, &s)| {
+            LEGS.map(|at| {
+                let bone = &LIMBS[at];
+                [1.0, -1.0]
+                    .map(|sign| direction(frame, bone.parent, bone.child, s, lengths[at], sign))
+            })
+        })
+        .collect();
+    let sign_of = |state: usize, bone: usize| (state >> bone) & 1;
+    let placed = |t: usize, state: usize| -> [Option<Vec3>; POINTS] {
+        let mut at = points[t];
+        for (k, &leg) in LEGS.iter().enumerate() {
+            let bone = &LIMBS[leg];
+            let seen = frames[t][bone.child].score > 0.0 && frames[t][bone.parent].score > 0.0;
+            at[bone.child] = match (seen, at[bone.parent]) {
+                (true, Some(parent)) => Some(parent + candidates[t][k][sign_of(state, k)]),
+                _ => None,
+            };
+        }
+        at
+    };
+    let unary: Vec<Vec<f64>> = (0..frames.len())
+        .map(|t| {
+            let near = nearness.and_then(|all| all.get(t));
+            (0..16)
+                .map(|state| {
+                    let at = placed(t, state);
+                    let bones: f64 = LEGS
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &leg)| {
+                            let bone = &LIMBS[leg];
+                            let dir = candidates[t][k][sign_of(state, k)];
+                            let weight = frames[t][bone.child].score.clamp(0.1, 1.0);
+                            (rule_cost(bone, dir, &torsos[t], &at, height)
+                                + map_cost(near, bone.parent, bone.child, dir))
+                                * weight
+                        })
+                        .sum();
+                    let off = off_balance(&at, height, up).unwrap_or(0.0);
+                    bones + BALANCE * (off / 0.1).min(3.0)
+                })
+                .collect()
+        })
+        .collect();
+    let chosen = viterbi(&unary, |t, a, b| {
+        (0..4)
+            .map(|k| {
+                unit_change(
+                    candidates[t - 1][k][sign_of(a, k)],
+                    candidates[t][k][sign_of(b, k)],
+                )
+            })
+            .sum::<f64>()
+            * SMOOTHNESS
+    });
+    let chosen: Vec<[Option<Vec3>; POINTS]> = chosen
+        .iter()
+        .enumerate()
+        .map(|(t, &state)| placed(t, state))
+        .collect();
+    points.copy_from_slice(&chosen);
 }
 
 /// What a limb direction costs under the rule of its bone, in the torso frame of its picture.
@@ -490,6 +629,26 @@ fn rule_cost(
         },
         Rule::Nose => (0.3 - forward).max(0.0) * RULE,
         Rule::HeadTop => (0.5 - unit.dot(torso.up)).max(0.0) * RULE,
+    }
+}
+
+/// What a bone direction from keypoint `a` to `b` costs against the depth map of its picture: a
+/// bone that points away from the camera where the map says its end is nearer (or the other way
+/// round) costs up to [`MAP`], more the more it points along the line of sight and the clearer
+/// the map is.
+fn map_cost(near: Option<&[Option<f64>; POINTS]>, a: usize, b: usize, dir: Vec3) -> f64 {
+    let Some((Some(from), Some(to))) = near.map(|n| (n[a], n[b])) else {
+        return 0.0;
+    };
+    let Some(unit) = dir.normalized() else {
+        return 0.0;
+    };
+    let says = to - from;
+    // In the camera frame z points away: a bone whose end is nearer has a negative z.
+    if unit.z * says > 0.0 {
+        MAP * (says.abs() / MAP_CLEAR).min(1.0) * unit.z.abs()
+    } else {
+        0.0
     }
 }
 
@@ -635,6 +794,55 @@ mod tests {
     }
 
     #[test]
+    fn the_depth_map_decides_a_hand_held_behind_the_elbow() {
+        // The right hand behind the elbow: the rules rather put it in front.
+        let frames: Vec<(Points, [Vec3; POINTS])> = (0..30)
+            .map(|t| {
+                let (mut picture, mut world) = person(-0.3 + f64::from(t) * 0.02, 0.3);
+                let h = 1.7;
+                let behind = world[p::RIGHT_ELBOW] + Vec3::new(0.0, 0.11 * h, 0.1 * h);
+                world[p::RIGHT_WRIST] = behind;
+                picture[p::RIGHT_WRIST] = Point2 {
+                    x: 300.0 + behind.x * 200.0,
+                    y: 400.0 + behind.y * 200.0,
+                    score: 0.9,
+                };
+                (picture, world)
+            })
+            .collect();
+        let pictures: Vec<Points> = frames.iter().map(|(picture, _)| *picture).collect();
+        let nearness: Vec<[Option<f64>; POINTS]> = frames
+            .iter()
+            .map(|(picture, world)| {
+                let mut near = [None; POINTS];
+                for i in 0..POINTS {
+                    if picture[i].score > 0.0 {
+                        near[i] = Some(-world[i].z / 0.5);
+                    }
+                }
+                near
+            })
+            .collect();
+        let error = |lifted: &Lifted| -> f64 {
+            frames
+                .iter()
+                .enumerate()
+                .map(|(t, (_, world))| {
+                    let found = lifted.points[t][p::RIGHT_WRIST].unwrap();
+                    (found.z - (world[p::RIGHT_WRIST].z - world[p::MID_HIP].z)).abs()
+                })
+                .fold(0.0, f64::max)
+        };
+        let guessed = error(&lift_depth(&pictures, 1.7, None));
+        let measured = error(&lift_depth(&pictures, 1.7, Some(&nearness)));
+        assert!(guessed > 0.15, "the rules alone got it right: {guessed}");
+        assert!(
+            measured < 0.05,
+            "the worst wrist depth error with the map was {measured} m"
+        );
+    }
+
+    #[test]
     fn a_turning_person_with_a_bent_knee_is_lifted_with_the_right_depths() {
         let frames: Vec<(Points, [Vec3; POINTS])> = (0..40)
             .map(|t| {
@@ -645,7 +853,7 @@ mod tests {
             })
             .collect();
         let pictures: Vec<Points> = frames.iter().map(|(picture, _)| *picture).collect();
-        let lifted = lift_depth(&pictures, 1.7);
+        let lifted = lift_depth(&pictures, 1.7, None);
         let mut worst: f64 = 0.0;
         for (t, (_, world)) in frames.iter().enumerate() {
             let middle = world[p::MID_HIP];

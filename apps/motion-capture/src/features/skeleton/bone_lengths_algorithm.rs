@@ -9,6 +9,9 @@ const SPREAD: f64 = 0.3;
 /// How far a measured length must be from the table length to replace it, as a share of it. A bone
 /// that never quite lies flat measures a little short, and a little short loses a small bend.
 const DEAD_ZONE: f64 = 0.05;
+/// How far apart in length (a share of the longer) the two thighs, and the two shins, may look in
+/// a picture that counts as standing upright.
+const LEGS_ALIKE: f64 = 0.05;
 /// The fewest pictures a measurement needs; below this the table length is used.
 const ENOUGH: usize = 10;
 
@@ -33,12 +36,13 @@ const FEET: [usize; 8] = [
 /// towards or away from the camera. So the lengths come from the video:
 ///
 /// 1. The spine (the middle of the hips to the neck) against the whole height, in the pictures
-///    where the person stands upright: both legs straight and the spine within 20° of vertical in
-///    the picture (the median of them; of all pictures when fewer than 10 are upright).
-/// 2. Each bone against the spine in the same upright pictures, where the legs are straight and
+///    where the person stands upright: both legs straight and alike in length, and the spine
+///    within 20° of vertical in the picture (the median of them; of all pictures when fewer than
+///    10 are upright).
+/// 2. Each bone against the stature in the same upright pictures, where the legs are straight and
 ///    mostly flat in the picture: the 90th percentile, so that a hip line or a shoulder line seen
-///    from the side does not count. Low stances and bows are left out, because a torso that leans
-///    towards the camera looks short and makes every other bone look long.
+///    from the side does not count. The stature, not the spine, is the measure, because a torso
+///    that leans towards the camera looks short and would make every other bone look long.
 /// 3. When fewer than 10 pictures are upright: each bone over the pixels per metre of each
 ///    picture from the spine (the largest over a third of a second, then the mean over half a
 ///    second), the 90th percentile.
@@ -94,12 +98,12 @@ pub fn measure_bone_lengths(
             if (a, b) == (p::MID_HIP, p::NECK) {
                 return spine;
             }
-            // Upright, the bone is measured against the spine of the same picture.
+            // Upright, the bone is measured against the stature of the same picture, which a lean
+            // towards the camera shortens much less than it shortens the spine.
             let upright_seen: Vec<f64> = frames
                 .iter()
-                .zip(&spine_pixels)
-                .filter(|(frame, _)| upright(frame))
-                .filter_map(|(frame, d)| Some(pixel_length(frame, a, b)? / (*d)? * spine))
+                .filter(|frame| upright(frame))
+                .filter_map(|frame| Some(pixel_length(frame, a, b)? / stature(frame)? * height))
                 .collect();
             let seen = percentile(upright_seen, 0.9).or_else(|| {
                 let all: Vec<f64> = frames
@@ -122,8 +126,9 @@ fn pixel_length(frame: &Points, a: usize, b: usize) -> Option<f64> {
 }
 
 /// Whether the person stands upright in a picture: each leg straight (the thigh and the shin within
-/// 15° of one line) and the spine within 20° of vertical.
-fn upright(frame: &Points) -> bool {
+/// 15° of one line), the two thighs and the two shins within 5% of the same length, and the spine
+/// within 20° of vertical.
+pub(super) fn upright(frame: &Points) -> bool {
     let line = |a: usize, b: usize| -> Option<(f64, f64)> {
         pixel_length(frame, a, b)?;
         Some((frame[b].x - frame[a].x, frame[b].y - frame[a].y))
@@ -135,9 +140,22 @@ fn upright(frame: &Points) -> bool {
     };
     let straight = |hip: usize, knee: usize, ankle: usize| matches!((line(hip, knee), line(knee, ankle)), (Some(t), Some(s)) if angle(t, s) <= 15.0);
     let spine_up = line(p::MID_HIP, p::NECK).is_some_and(|v| angle(v, (0.0, -1.0)) <= 20.0);
+    // Standing, the two legs look the same length: one that looks shorter points at the camera.
+    let alike = |a: (usize, usize), b: (usize, usize)| match (
+        pixel_length(frame, a.0, a.1),
+        pixel_length(frame, b.0, b.1),
+    ) {
+        (Some(l), Some(r)) => (l - r).abs() <= LEGS_ALIKE * l.max(r),
+        _ => false,
+    };
     spine_up
         && straight(p::LEFT_HIP, p::LEFT_KNEE, p::LEFT_ANKLE)
         && straight(p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE)
+        && alike((p::LEFT_HIP, p::LEFT_KNEE), (p::RIGHT_HIP, p::RIGHT_KNEE))
+        && alike(
+            (p::LEFT_KNEE, p::LEFT_ANKLE),
+            (p::RIGHT_KNEE, p::RIGHT_ANKLE),
+        )
 }
 
 /// How far the head top is above the lowest foot keypoint, in pixels.

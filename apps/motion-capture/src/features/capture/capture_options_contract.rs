@@ -30,4 +30,6 @@ pub struct CaptureOptions {
     pub bone_mapping: Option<Value>,
     /// Where the clearer copy (`enhanced`) starts in the video, in milliseconds.
     pub enhanced_from_ms: u64,
+    /// Whether a depth map of each picture helps choose which way each bone points.
+    pub depth_map: bool,
 }

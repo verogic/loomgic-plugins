@@ -1,6 +1,6 @@
 use loomgicplugins_body_pose::models::{feet_model_named, model_named};
 use loomgicplugins_onnx_device::DeviceChoice;
-use loomgicplugins_plugin_sdk::{number, text, whole_number, Failure};
+use loomgicplugins_plugin_sdk::{flag, number, text, whole_number, Failure};
 use serde_json::Value;
 
 use super::capture_options_contract::{CaptureOptions, Detail};
@@ -8,14 +8,17 @@ use super::capture_options_contract::{CaptureOptions, Detail};
 /// The params of `capture` as options: `detail` (`body`, `body-feet` or `whole-body`, default
 /// `body-feet`), `quality` (`small` or `medium`, default `medium`), `device` (`auto`, `cpu`, `gpu`
 /// or `gpu:N`), `height` (0.5 to 2.5 m, default 1.7), `minPersonScore` (default 0.5),
-/// `maxPeople` (default 4), `model3d` (a stored `.glb` file), `boneMapping` (an object) and
-/// `enhancedFromMs` (default 0).
+/// `maxPeople` (default 4), `model3d` (a stored `.glb` file), `boneMapping` (an object),
+/// `enhancedFromMs` (default 0) and `depthMap` (default true).
 ///
 /// # Errors
 ///
 /// A 400 that says which param is wrong.
 pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
-    let detail = match text(params, "detail", Some("body-feet"), 20)?.unwrap_or_default().as_str() {
+    let detail = match text(params, "detail", Some("body-feet"), 20)?
+        .unwrap_or_default()
+        .as_str()
+    {
         "body" => Detail::Body,
         "body-feet" => Detail::BodyFeet,
         "whole-body" => Detail::WholeBody,
@@ -42,7 +45,9 @@ pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
     let device = DeviceChoice::parse(&device_text).ok_or_else(|| {
         Failure::status(
             400,
-            format!("device must be auto, cpu, gpu or gpu:N (an adapter number), not {device_text:?}"),
+            format!(
+                "device must be auto, cpu, gpu or gpu:N (an adapter number), not {device_text:?}"
+            ),
         )
     })?;
     let model_3d = match params.get("model3d") {
@@ -51,7 +56,12 @@ pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
             file.get("file")
                 .and_then(Value::as_str)
                 .map(std::path::PathBuf::from)
-                .ok_or_else(|| Failure::status(400, "model3d must be a stored file (loomgic gives its path as file)"))?,
+                .ok_or_else(|| {
+                    Failure::status(
+                        400,
+                        "model3d must be a stored file (loomgic gives its path as file)",
+                    )
+                })?,
         ),
         Some(_) => {
             return Err(Failure::status(
@@ -80,6 +90,7 @@ pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
         model_3d,
         bone_mapping,
         enhanced_from_ms: whole_number(params, "enhancedFromMs", 0, 0, 86_400_000)? as u64,
+        depth_map: flag(params, "depthMap", true)?,
     })
 }
 
@@ -95,6 +106,7 @@ mod tests {
         assert_eq!(options.detail, Detail::BodyFeet);
         assert_eq!(options.model.name, "rtmpose-medium-feet");
         assert_eq!(options.height, 1.7);
+        assert!(options.depth_map);
         assert!(options.model_3d.is_none());
     }
 
