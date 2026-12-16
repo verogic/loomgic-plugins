@@ -17,9 +17,9 @@ struct Bone {
 enum Rule {
     /// No rule: only smooth motion chooses.
     Free,
-    /// A thigh: the knee is not far behind the hip.
+    /// A thigh: the knee is not far behind the hip, and does not cross far over the other leg.
     Thigh,
-    /// A shin: the knee bends backwards only.
+    /// A shin: the knee bends backwards only, and not past 160°.
     Shin,
     /// From the ankle to a toe: the toes point forwards.
     Toe,
@@ -27,11 +27,12 @@ enum Rule {
     Heel,
     /// The upper arm: the elbow is not far behind the back, and rather in front of the shoulder.
     UpperArm,
-    /// The forearm: the hand is not far behind the back, and rather in front of the elbow.
+    /// The forearm: the hand is not far behind the back, rather in front of the elbow, and the
+    /// elbow does not bend past 150°.
     Forearm,
     /// From the neck to the nose: the nose is in front.
     Nose,
-    /// From the neck to the head top: the head is up.
+    /// From the neck to the head top: the head leans no more than 60° from the spine.
     HeadTop,
 }
 
@@ -69,6 +70,11 @@ const SPINE: f64 = 0.288;
 const SMOOTHNESS: f64 = 4.0;
 /// How much breaking a body rule costs.
 const RULE: f64 = 3.0;
+/// The cosines of the largest bends of the knee (160°) and the elbow (150°), and how much more a
+/// bend past them costs (their range is short, so the cost rises fast).
+const KNEE_FOLD: f64 = -0.94;
+const ELBOW_FOLD: f64 = -0.87;
+const FOLD: f64 = RULE * 4.0;
 
 const fn bone(parent: usize, child: usize, length: f64, rule: Rule) -> Bone {
     Bone {
@@ -178,7 +184,9 @@ fn estimate_scale(frames: &[Points], height: f64) -> Vec<f64> {
     let widest = window(&filled, 3, |values| {
         values.iter().copied().fold(f64::MIN, f64::max)
     });
-    window(&widest, 7, |values| values.iter().sum::<f64>() / values.len() as f64)
+    window(&widest, 7, |values| {
+        values.iter().sum::<f64>() / values.len() as f64
+    })
 }
 
 /// The values with each gap filled from its neighbours (the nearest value at either end; 100 pixels
@@ -247,7 +255,14 @@ fn solve_torso(frames: &[Points], scale: &[f64], height: f64) -> Vec<(Torso, [f6
         .collect();
     let bones = |frame: &Points, s: f64, state: &[f64; 3]| {
         [
-            direction(frame, p::RIGHT_HIP, p::LEFT_HIP, s, HIP_WIDTH * height, state[0]),
+            direction(
+                frame,
+                p::RIGHT_HIP,
+                p::LEFT_HIP,
+                s,
+                HIP_WIDTH * height,
+                state[0],
+            ),
             direction(
                 frame,
                 p::RIGHT_SHOULDER,
@@ -277,10 +292,7 @@ fn solve_torso(frames: &[Points], scale: &[f64], height: f64) -> Vec<(Torso, [f6
         .collect();
     let chosen = viterbi(&unary, |t, a, b| {
         let (before, now) = (&candidates[t - 1][a], &candidates[t][b]);
-        (0..3)
-            .map(|k| unit_change(before[k], now[k]))
-            .sum::<f64>()
-            * SMOOTHNESS
+        (0..3).map(|k| unit_change(before[k], now[k])).sum::<f64>() * SMOOTHNESS
     });
     chosen
         .iter()
@@ -306,7 +318,10 @@ fn torso_frame(bones: &[Vec3; 3]) -> Torso {
     let up = bones[2].normalized().unwrap_or(Vec3::new(0.0, -1.0, 0.0));
     let across = bones[0].normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0))
         + bones[1].normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0));
-    let left = across.without(up).normalized().unwrap_or(Vec3::new(1.0, 0.0, 0.0));
+    let left = across
+        .without(up)
+        .normalized()
+        .unwrap_or(Vec3::new(1.0, 0.0, 0.0));
     let forward = left.cross(up);
     Torso { left, up, forward }
 }
@@ -350,8 +365,19 @@ fn torso_points(frame: &Points, s: f64, height: f64, signs: [f64; 3]) -> [Option
     let flat = |i: usize| Vec3::new(frame[i].x / s, frame[i].y / s, 0.0);
     let middle = flat(p::MID_HIP);
     at[p::MID_HIP] = Some(middle);
-    let hip_line = direction(frame, p::RIGHT_HIP, p::LEFT_HIP, s, HIP_WIDTH * height, signs[0]);
-    at[p::LEFT_HIP] = Some(Vec3::new(flat(p::LEFT_HIP).x, flat(p::LEFT_HIP).y, hip_line.z / 2.0));
+    let hip_line = direction(
+        frame,
+        p::RIGHT_HIP,
+        p::LEFT_HIP,
+        s,
+        HIP_WIDTH * height,
+        signs[0],
+    );
+    at[p::LEFT_HIP] = Some(Vec3::new(
+        flat(p::LEFT_HIP).x,
+        flat(p::LEFT_HIP).y,
+        hip_line.z / 2.0,
+    ));
     at[p::RIGHT_HIP] = Some(Vec3::new(
         flat(p::RIGHT_HIP).x,
         flat(p::RIGHT_HIP).y,
@@ -406,9 +432,7 @@ fn solve_limb(
             let weight = frames[t][limb.child].score.clamp(0.1, 1.0);
             candidates[t]
                 .iter()
-                .map(|&dir| {
-                    rule_cost(limb, dir, &torsos[t], &points[t], height) * weight
-                })
+                .map(|&dir| rule_cost(limb, dir, &torsos[t], &points[t], height) * weight)
                 .collect()
         })
         .collect();
@@ -437,21 +461,26 @@ fn rule_cost(
     let forward = unit.dot(torso.forward);
     match limb.rule {
         Rule::Free => 0.0,
-        Rule::Thigh => (-0.4 - forward).max(0.0) * RULE,
-        Rule::Shin => {
-            // The knee bends backwards: thigh × shin points to the body's left when bent.
-            let thigh = match (at[limb.parent], parent_of(limb.parent).and_then(|h| at[h])) {
-                (Some(knee), Some(hip)) => knee - hip,
-                _ => return 0.0,
+        Rule::Thigh => {
+            // A thigh crosses the other by 30° at most.
+            let side = if limb.parent == p::LEFT_HIP {
+                1.0
+            } else {
+                -1.0
             };
-            let (Some(thigh), true) = (thigh.normalized(), thigh.length() > 0.0) else {
+            (-0.4 - forward).max(0.0) * RULE + (-0.5 - side * unit.dot(torso.left)).max(0.0) * RULE
+        }
+        Rule::Shin => {
+            let Some(thigh) = upper_bone(limb.parent, at) else {
                 return 0.0;
             };
+            let fold = (KNEE_FOLD - thigh.dot(unit)).max(0.0) * FOLD;
+            // The knee bends backwards: thigh × shin points to the body's left when bent.
             let bend = thigh.cross(unit);
             if bend.length() < 0.25 {
-                return 0.0;
+                return fold;
             }
-            (-bend.dot(torso.left)).max(0.0) * RULE * 2.0
+            fold + (-bend.dot(torso.left)).max(0.0) * RULE * 2.0
         }
         Rule::Toe => (0.2 - forward).max(0.0) * RULE,
         Rule::Heel => forward.max(0.0) * RULE,
@@ -462,22 +491,28 @@ fn rule_cost(
                 let behind = -(hand - neck).dot(torso.forward) / (0.1 * height);
                 // Both depths are often possible (the upper arm can turn): people mostly hold
                 // their hands in front of the elbow, so that one is a little cheaper.
-                (behind - 1.0).max(0.0) * RULE * 0.5 + (-forward).max(0.0) * RULE * 0.3
+                let fold = upper_bone(limb.parent, at)
+                    .map_or(0.0, |upper| (ELBOW_FOLD - upper.dot(unit)).max(0.0) * FOLD);
+                (behind - 1.0).max(0.0) * RULE * 0.5 + (-forward).max(0.0) * RULE * 0.3 + fold
             }
             _ => 0.0,
         },
         Rule::Nose => (0.3 - forward).max(0.0) * RULE,
-        Rule::HeadTop => (-unit.dot(torso.up)).max(0.0) * RULE,
+        Rule::HeadTop => (0.5 - unit.dot(torso.up)).max(0.0) * RULE,
     }
 }
 
-/// The hip above a knee, for the knee rule.
-fn parent_of(knee: usize) -> Option<usize> {
-    match knee {
-        p::LEFT_KNEE => Some(p::LEFT_HIP),
-        p::RIGHT_KNEE => Some(p::RIGHT_HIP),
-        _ => None,
-    }
+/// The unit direction of the bone that ends at a knee (from the hip) or an elbow (from the
+/// shoulder), when both points are placed.
+fn upper_bone(joint: usize, at: &[Option<Vec3>; POINTS]) -> Option<Vec3> {
+    let start = match joint {
+        p::LEFT_KNEE => p::LEFT_HIP,
+        p::RIGHT_KNEE => p::RIGHT_HIP,
+        p::LEFT_ELBOW => p::LEFT_SHOULDER,
+        p::RIGHT_ELBOW => p::RIGHT_SHOULDER,
+        _ => return None,
+    };
+    (at[joint]? - at[start]?).normalized()
 }
 
 /// The cheapest sequence of states: `unary[t][state]` is the cost of a state at time `t` and
@@ -567,10 +602,56 @@ mod tests {
         (picture, world)
     }
 
+    /// A person facing the camera (camera frame: x right, y down, z away).
+    fn facing() -> Torso {
+        Torso {
+            left: Vec3::new(1.0, 0.0, 0.0),
+            up: Vec3::new(0.0, -1.0, 0.0),
+            forward: Vec3::new(0.0, 0.0, -1.0),
+        }
+    }
+
+    #[test]
+    fn bends_past_what_a_body_allows_cost_more() {
+        let torso = facing();
+        let (forearm, thigh, shin, head) = (&LIMBS[3], &LIMBS[6], &LIMBS[7], &LIMBS[1]);
+        let mut at = [None; POINTS];
+        at[p::NECK] = Some(Vec3::new(0.0, 0.0, 0.0));
+        at[p::LEFT_SHOULDER] = Some(Vec3::new(0.2, 0.0, 0.0));
+        at[p::LEFT_ELBOW] = Some(Vec3::new(0.5, 0.0, 0.0));
+        // The elbow: folded back along the upper arm, against bent down, both as far in front.
+        let folded = rule_cost(forearm, Vec3::new(-0.24, 0.0, -0.05), &torso, &at, 1.7);
+        let bent = rule_cost(forearm, Vec3::new(0.0, 0.24, -0.05), &torso, &at, 1.7);
+        assert!(folded > bent + 1.0, "{folded} against {bent}");
+        // The knee: folded up against the thigh, against bent back at a right angle.
+        at[p::LEFT_HIP] = Some(Vec3::new(0.15, 0.5, 0.0));
+        at[p::LEFT_KNEE] = Some(Vec3::new(0.15, 0.92, 0.0));
+        let folded = rule_cost(shin, Vec3::new(0.0, -0.41, 0.07), &torso, &at, 1.7);
+        let bent = rule_cost(shin, Vec3::new(0.0, 0.0, 0.42), &torso, &at, 1.7);
+        assert!(folded > bent + 0.4, "{folded} against {bent}");
+        // The thigh: across the other leg, against straight down.
+        let across = rule_cost(thigh, Vec3::new(-0.3, 0.3, 0.0), &torso, &at, 1.7);
+        let down = rule_cost(thigh, Vec3::new(0.0, 0.42, 0.0), &torso, &at, 1.7);
+        assert!(across > down + 0.5, "{across} against {down}");
+        // The head: bent 80° forwards, against 20°.
+        let tilt = |degrees: f64| {
+            let r = degrees.to_radians();
+            Vec3::new(0.0, -r.cos(), -r.sin()) * 0.3
+        };
+        let far = rule_cost(head, tilt(80.0), &torso, &at, 1.7);
+        let near = rule_cost(head, tilt(20.0), &torso, &at, 1.7);
+        assert!(far > near + 0.8, "{far} against {near}");
+    }
+
     #[test]
     fn a_turning_person_with_a_bent_knee_is_lifted_with_the_right_depths() {
         let frames: Vec<(Points, [Vec3; POINTS])> = (0..40)
-            .map(|t| person(-0.6 + t as f64 * 0.03, 0.2 + 0.6 * (t as f64 / 10.0).sin().abs()))
+            .map(|t| {
+                person(
+                    -0.6 + t as f64 * 0.03,
+                    0.2 + 0.6 * (t as f64 / 10.0).sin().abs(),
+                )
+            })
             .collect();
         let pictures: Vec<Points> = frames.iter().map(|(picture, _)| *picture).collect();
         let lifted = lift_depth(&pictures, 1.7);
@@ -591,6 +672,10 @@ mod tests {
             }
         }
         assert!(worst < 0.08, "the worst depth error was {worst} m");
-        assert!((lifted.scale[20] - 200.0).abs() < 25.0, "{}", lifted.scale[20]);
+        assert!(
+            (lifted.scale[20] - 200.0).abs() < 25.0,
+            "{}",
+            lifted.scale[20]
+        );
     }
 }

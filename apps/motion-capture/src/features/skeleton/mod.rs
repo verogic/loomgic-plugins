@@ -1,10 +1,12 @@
 //! The skeleton of a person in 3D, from the keypoints of a track: the depth of each point, the
 //! rotation of each joint, and the path of the body over the floor.
 
+mod joint_limits_policy;
 mod lift_depth_algorithm;
 mod motion_contract;
 mod points_model;
 mod pose_motion_algorithm;
+mod self_collision_algorithm;
 mod skeleton_model;
 
 pub use lift_depth_algorithm::lift_depth;
