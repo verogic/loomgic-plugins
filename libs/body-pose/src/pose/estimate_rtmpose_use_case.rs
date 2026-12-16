@@ -4,11 +4,11 @@ use loomgicplugins_onnx_device::{DeviceChoice, DeviceReport};
 use loomgicplugins_plugin_sdk::Failure;
 use ort::value::Tensor;
 
-use crate::people::{Person, KEYPOINTS};
+use crate::people::Person;
 use crate::session::with_network;
 
 use super::rtmpose_algorithm::{
-    crop_for, decode_simcc, prepare_pose_input, POSE_HEIGHT, POSE_WIDTH,
+    crop_for, decode_simcc, prepare_pose_input, POSE_HEIGHT, POSE_WIDTH, SIMCC_COLUMNS, SIMCC_ROWS,
 };
 
 /// The keypoints of the person in `bbox` (`x1, y1, x2, y2, score`) of one `rgb24` picture.
@@ -33,7 +33,11 @@ pub fn estimate_rtmpose(
         let (_, simcc_y) = outputs["simcc_y"]
             .try_extract_tensor::<f32>()
             .map_err(|error| broken("its answer is not numbers", &error))?;
-        if simcc_x.len() % KEYPOINTS != 0 || simcc_y.len() % KEYPOINTS != 0 || simcc_x.is_empty() {
+        if simcc_x.len() % SIMCC_COLUMNS != 0
+            || simcc_y.len() % SIMCC_ROWS != 0
+            || simcc_x.is_empty()
+            || simcc_x.len() / SIMCC_COLUMNS != simcc_y.len() / SIMCC_ROWS
+        {
             return Err(broken("its answer has the wrong size", &simcc_x.len()));
         }
         Ok(decode_simcc(simcc_x, simcc_y, centre, crop))

@@ -3,12 +3,7 @@
 //! means. See README.md; the protocol is spoken by the SDK in libs/plugin-sdk.
 
 mod methods;
-mod models;
 mod motion;
-mod people;
-mod pose;
-mod session;
-mod tracking;
 
 use loomgicplugins_plugin_sdk::serve_stdio;
 

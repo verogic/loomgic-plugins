@@ -1,0 +1,8 @@
+{
+  "name": "motion-capture-clearer",
+  "version": "0.1.0",
+  "dependsOn": [
+    "motion-capture",
+    "video-upscale"
+  ]
+}

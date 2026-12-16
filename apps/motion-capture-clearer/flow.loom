@@ -1,0 +1,184 @@
+{
+  "name": "motion_capture_clearer",
+  "triggers": {
+    "call": {
+      "type": "Call",
+      "inputs": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "media": {
+              "title": "Video",
+              "type": "string",
+              "description": "The video file of the person."
+            },
+            "detail": {
+              "title": "How much of the body",
+              "type": "string",
+              "enum": [
+                "body",
+                "body-feet",
+                "whole-body"
+              ],
+              "default": "body-feet",
+              "description": "body: 17 keypoints (head, arms, legs); the feet stay flat. body-feet: 26 keypoints with the heels and the toes, so the feet turn. whole-body: the body, the feet and 21 points of each hand, so the fingers move (slower; the hands need the person close to the camera or a clearer copy).",
+              "x-ui": {
+                "group": "everyday",
+                "enumTitles": {
+                  "body": "Body (17 points)",
+                  "body-feet": "Body and feet (26 points)",
+                  "whole-body": "Body, feet and hands"
+                }
+              }
+            },
+            "model3d": {
+              "title": "Model to animate",
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "A rigged model as a .glb file (glTF 2.0 with everything inside). Its bones are found by their Mixamo names (any prefix), by a VRM humanoid, or by boneMapping. It may stand in a T-pose or an A-pose and face any way. Leave it out for a simple body."
+            },
+            "height": {
+              "title": "Height of the person",
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 2.5,
+              "default": 1.7,
+              "description": "In metres. The bones are sized from it, and the depth of each joint is worked out from their lengths, so a closer guess gives a better animation."
+            },
+            "quality": {
+              "title": "Pose networks",
+              "type": "string",
+              "enum": [
+                "small",
+                "medium"
+              ],
+              "default": "medium",
+              "description": "medium: the most exact keypoints (about 145 MB to download). small: about three times faster and a little less exact (about 40 MB)."
+            },
+            "boneMapping": {
+              "title": "Bone names",
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "Our joint names to the model's node names, when the names do not say: {\"Hips\": \"pelvis\", \"LeftArm\": \"upperarm_l\"}. Our names are the Mixamo ones (Hips, Spine, Chest, Neck, Head, LeftShoulder, LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase, LeftHandIndex1 and so on)."
+            },
+            "scale": {
+              "title": "Made larger by",
+              "type": "integer",
+              "enum": [
+                2,
+                4
+              ],
+              "default": 4,
+              "description": "How much video-upscale enlarges the unclear stretch before the second pass."
+            }
+          },
+          "required": [
+            "media"
+          ]
+        }
+      }
+    }
+  },
+  "actions": {
+    "Open": {
+      "type": "media.open",
+      "inputs": {
+        "path": "@triggerBody().media"
+      }
+    },
+    "First": {
+      "type": "motion-capture.capture",
+      "runAfter": {
+        "Open": [
+          "Succeeded"
+        ]
+      },
+      "inputs": {
+        "media": "@body('Open')",
+        "detail": "@triggerBody().detail",
+        "model3d": "@triggerBody().model3d",
+        "height": "@triggerBody().height",
+        "quality": "@triggerBody().quality",
+        "boneMapping": "@triggerBody().boneMapping"
+      }
+    },
+    "Clearer": {
+      "type": "If",
+      "runAfter": {
+        "First": [
+          "Succeeded"
+        ]
+      },
+      "expression": "@body('First').needsDetail.any",
+      "actions": {
+        "Slice": {
+          "type": "media.range",
+          "inputs": {
+            "from": "@body('Open')",
+            "startMs": "@body('First').needsDetail.fromMs",
+            "endMs": "@body('First').needsDetail.toMs"
+          }
+        },
+        "Upscale": {
+          "type": "video-upscale.upscale",
+          "runAfter": {
+            "Slice": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "media": "@body('Slice')",
+            "scale": "@triggerBody().scale"
+          }
+        },
+        "Second": {
+          "type": "motion-capture.capture",
+          "runAfter": {
+            "Upscale": [
+              "Succeeded"
+            ]
+          },
+          "inputs": {
+            "media": "@body('Open')",
+            "enhanced": "@body('Upscale').video",
+            "enhancedFromMs": "@body('First').needsDetail.fromMs",
+            "detail": "@triggerBody().detail",
+            "model3d": "@triggerBody().model3d",
+            "height": "@triggerBody().height",
+            "quality": "@triggerBody().quality",
+            "boneMapping": "@triggerBody().boneMapping"
+          }
+        }
+      },
+      "else": {
+        "actions": {}
+      }
+    }
+  },
+  "outputs": {
+    "animation": {
+      "type": "object",
+      "value": "@if(body('First').needsDetail.any, body('Second').animation, body('First').animation)"
+    },
+    "bvh": {
+      "type": "object",
+      "value": "@if(body('First').needsDetail.any, body('Second').bvh, body('First').bvh)"
+    },
+    "model": {
+      "type": "object",
+      "value": "@if(body('First').needsDetail.any, body('Second').model, body('First').model)"
+    },
+    "enhanced": {
+      "type": "boolean",
+      "value": "@body('First').needsDetail.any"
+    },
+    "needsDetail": {
+      "type": "object",
+      "value": "@body('First').needsDetail"
+    }
+  }
+}

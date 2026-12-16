@@ -3,11 +3,11 @@ use loomgicplugins_onnx_device::DeviceChoice;
 use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use serde_json::{json, Value};
 
-use crate::models::locate_models;
 use crate::motion::{find_hints, join_hints};
-use crate::people::Person;
-use crate::pose::{find_people, FindSettings};
-use crate::tracking::track_people;
+use loomgicplugins_body_pose::models::locate_models;
+use loomgicplugins_body_pose::people::Person;
+use loomgicplugins_body_pose::pose::{find_people, FindSettings};
+use loomgicplugins_body_pose::tracking::track_people;
 
 use super::read_find_options_mapper::read_find_options;
 

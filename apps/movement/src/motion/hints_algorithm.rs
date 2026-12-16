@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use crate::people::{joint, Person};
-use crate::tracking::Track;
+use loomgicplugins_body_pose::people::{joint, Person};
+use loomgicplugins_body_pose::tracking::Track;
 
 use super::torso_algorithm::{body_center, tilt_degrees, torso_length};
 use super::vocabulary_config::{
@@ -332,12 +332,12 @@ fn close_and_fast(tracks: &[Track], hints: &[Hint]) -> Vec<Hint> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::people::{Keypoint, KEYPOINTS};
-    use crate::tracking::Sample;
+    use loomgicplugins_body_pose::people::{Keypoint, KEYPOINTS};
+    use loomgicplugins_body_pose::tracking::Sample;
 
     /// A person with a torso of 100 pixels, the left wrist at `wrist`, and the hips `drop` lower.
     fn person(x: f32, wrist: (f32, f32), drop: f32, lean: f32) -> Person {
-        let mut keypoints = [Keypoint::default(); KEYPOINTS];
+        let mut keypoints = vec![Keypoint::default(); KEYPOINTS];
         let seen = |x: f32, y: f32| Keypoint { x, y, score: 0.9 };
         keypoints[joint::LEFT_SHOULDER] = seen(x - 20.0, 100.0);
         keypoints[joint::RIGHT_SHOULDER] = seen(x + 20.0, 100.0);
@@ -463,7 +463,7 @@ mod tests {
     /// `angle` degrees from upright, the shoulders above and to the side of the hips.
     fn posed(x: f32, hip_y: f32, angle: f32) -> Person {
         let (sin, cos) = (angle.to_radians().sin(), angle.to_radians().cos());
-        let mut keypoints = [Keypoint::default(); KEYPOINTS];
+        let mut keypoints = vec![Keypoint::default(); KEYPOINTS];
         let seen = |x: f32, y: f32| Keypoint { x, y, score: 0.9 };
         let (shoulder_x, shoulder_y) = (x - 100.0 * sin, hip_y - 100.0 * cos);
         keypoints[joint::LEFT_SHOULDER] = seen(shoulder_x - 20.0 * cos, shoulder_y + 20.0 * sin);

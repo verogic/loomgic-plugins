@@ -1,0 +1,16 @@
+[package]
+name = "loomgicplugins-body-pose"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[package.metadata.smith]
+kind = "lib"
+
+[dependencies]
+ort = "=2.0.0-rc.15"
+loomgicplugins-model-cache = { path = "../model-cache" }
+loomgicplugins-onnx-device = { path = "../onnx-device" }
+loomgicplugins-picture-ops = { path = "../picture-ops" }
+loomgicplugins-plugin-sdk = { path = "../plugin-sdk" }

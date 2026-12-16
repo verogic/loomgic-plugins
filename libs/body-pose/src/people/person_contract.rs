@@ -1,4 +1,5 @@
-/// How many keypoints a body has: the 17 of the COCO set, in its order.
+/// How many keypoints a body of the COCO set has, in its order. The Halpe set of 26 starts with
+/// the same 17 and adds the head top, the neck, the middle of the hips and three points of each foot.
 pub const KEYPOINTS: usize = 17;
 
 /// A keypoint counts when the model is at least this sure of it.
@@ -28,7 +29,7 @@ pub struct Keypoint {
 /// the model is that it is a person.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Person {
-    pub keypoints: [Keypoint; KEYPOINTS],
+    pub keypoints: Vec<Keypoint>,
     pub bbox: [f32; 4],
     pub score: f32,
 }
@@ -36,7 +37,7 @@ pub struct Person {
 impl Person {
     /// The keypoint number `joint`, when the model is sure enough of it.
     pub fn joint(&self, joint: usize) -> Option<Keypoint> {
-        let keypoint = self.keypoints[joint];
+        let keypoint = *self.keypoints.get(joint)?;
         (keypoint.score >= MIN_SCORE).then_some(keypoint)
     }
 

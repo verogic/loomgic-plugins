@@ -1,0 +1,49 @@
+# motion-capture
+
+Turns a person in an ordinary video into a **3D animation**. One camera is enough. It gives a skeleton as a GLB and a BVH file, or animates a rigged model of your own. A loomgic plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
+
+It reads **bodies, never faces or names**. Only the person seen longest is animated; `person` is a number for this run, never an identity.
+
+## How it works
+
+1. **Keypoints.** A detector (YOLOX) finds the people in each picture, and a pose network (RTMPose) reads each one. `detail` sets how much: `body` (17 points), `body-feet` (26 points: the heels and the toes too) or `whole-body` (the feet, and 21 points of each hand from the MediaPipe hand model, read in a square turned along the forearm).
+2. **Tracks.** Each person is followed from picture to picture. A point missing for up to a second is drawn between the pictures around it, and every point is smoothed with a One Euro filter.
+3. **Depth.** There is no 3D network: the common ones are trained on data for non-commercial use only. The depth of each joint comes from the lengths of the bones. The bones are sized from `height` with standard body proportions, and the picture is taken as a far, flat (scaled orthographic) camera. A bone that looks short points towards or away from the camera. The way it points is chosen over the whole video (Viterbi), so that the knees bend forwards, the hips and the shoulders do not twist apart, the toes point forwards and the motion stays smooth.
+4. **Rotations.** The 3D points turn the joints of a Mixamo-style skeleton (22 joints, 62 with the fingers). The secondary direction of each bone comes from the body: the knee bends in the plane of the leg, the elbow in the plane of the arm, the head faces the nose.
+5. **Floor.** The lowest foot is put on the floor, and the hips move so that the foot that carries the weight stays still.
+6. **Files.** `animation` is a GLB with a simple body of boxes and one animation. `bvh` is the same motion for animation tools (centimetres, Y up, ZXY rotations). With `model3d`, `model` is your model with the motion as its animation.
+
+## Animating your model
+
+Give a rigged `.glb` (glTF 2.0 with its buffer inside) as `model3d`. The bones are found in this order:
+
+| How | When |
+|---|---|
+| `boneMapping` | you give our joint names to your node names: `{ "Hips": "pelvis", "LeftArm": "upperarm_l" }` |
+| VRM | the model has a VRM 1.0 (`VRMC_vrm`) or 0.x (`VRM`) humanoid |
+| Names | the nodes have the Mixamo names, with any prefix (`mixamorig:Hips`, `mixamorig_LeftArm`) |
+
+The model may stand in a T-pose or an A-pose and face any way about the vertical. Each matched bone is turned so that it points where ours points, and its rest twist is kept. A bone that is not matched keeps its rest turn. The hips move as ours do, scaled by the height of the model's hips. `matched`, `driven` and `missing` say how it went.
+
+## Clearer where needed
+
+`needsDetail` gives the stretches where the person was small, the keypoints were unsure, or (with `whole-body`) a hand was missed. The [motion-capture-clearer](../motion-capture-clearer) flow cuts that stretch out, makes it larger with [video-upscale](../video-upscale), and runs `capture` again with the clearer copy as `enhanced` (from `enhancedFromMs`). The keypoints read in the copy are brought back to the size of the video.
+
+## Limits
+
+- **A camera that pans or zooms** is not taken out. The body moves right, but its path over the floor follows the camera.
+- **Depth can flip** for a bone that points straight at the camera, where its length says little. The rules and the smoothing catch most of these, not all.
+- **A joint hidden for long** (behind the body) is held where it was last seen.
+- **Fingers** need the hands large in the picture. Far away, use the clearer flow or `body-feet`.
+- **One person** is animated: the one seen longest.
+- No face, no expressions, no texture or mesh of the person.
+
+## Licences
+
+| Model | Licence |
+|---|---|
+| YOLOX and RTMPose (OpenMMLab) | Apache-2.0 |
+| RTMPose with the feet (Body7, 26 Halpe keypoints) | Apache-2.0 for the model. **Open question:** the Halpe-FullBody annotations, one of the seven sets it was trained on, state no licence. Settle this before the plugin is distributed. |
+| MediaPipe hand landmarks (Google), ONNX conversion by the OpenCV model zoo | Apache-2.0 |
+
+The 133-point whole-body models (RTMW, DWPose) are not used: COCO-WholeBody, which they are trained on, is for non-commercial use only. See [docs/licences.md](../../docs/licences.md).

@@ -1,5 +1,5 @@
-use crate::people::{joint, Person};
-use crate::tracking::Track;
+use loomgicplugins_body_pose::people::{joint, Person};
+use loomgicplugins_body_pose::tracking::Track;
 
 /// The length of the torso of a person, shoulders to hips, in pixels: the unit speeds are counted
 /// in, so that they do not depend on how big the person is in the picture. The middle value over
@@ -67,10 +67,10 @@ pub fn tilt_degrees(person: &Person) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::people::{Keypoint, KEYPOINTS};
+    use loomgicplugins_body_pose::people::{Keypoint, KEYPOINTS};
 
     fn standing(torso: f32, lean: f32) -> Person {
-        let mut keypoints = [Keypoint::default(); KEYPOINTS];
+        let mut keypoints = vec![Keypoint::default(); KEYPOINTS];
         let seen = |x: f32, y: f32| Keypoint { x, y, score: 0.9 };
         keypoints[joint::LEFT_SHOULDER] = seen(90.0, 100.0);
         keypoints[joint::RIGHT_SHOULDER] = seen(110.0, 100.0);
@@ -89,7 +89,7 @@ mod tests {
         assert!((tilt_degrees(&standing(0.001, 80.0)).unwrap() - 90.0).abs() < 1.0);
         assert!(tilt_degrees(&standing(-80.0, 10.0)).unwrap() > 90.0);
         assert!(tilt_degrees(&Person {
-            keypoints: [Keypoint::default(); KEYPOINTS],
+            keypoints: vec![Keypoint::default(); KEYPOINTS],
             bbox: [0.0; 4],
             score: 1.0
         })
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn the_torso_length_is_the_middle_value_of_the_track_and_falls_back_to_the_box() {
-        let sample = |person: Person, frame| crate::tracking::Sample {
+        let sample = |person: Person, frame| loomgicplugins_body_pose::tracking::Sample {
             frame,
             time_ms: frame as u64 * 200,
             person,
@@ -113,7 +113,7 @@ mod tests {
         };
         assert!((torso_length(&track) - 80.0).abs() < 0.01);
         let unseen = Person {
-            keypoints: [Keypoint::default(); KEYPOINTS],
+            keypoints: vec![Keypoint::default(); KEYPOINTS],
             bbox: [0.0, 0.0, 50.0, 300.0],
             score: 1.0,
         };

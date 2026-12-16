@@ -159,6 +159,11 @@ build = "sh tools/pack-plugin.sh movement"
 assets = ["out/movement-*.loomp"]
 platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
 
+[projects.motion-capture.release]
+build = "sh tools/pack-plugin.sh motion-capture"
+assets = ["out/motion-capture-*.loomp"]
+platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
+
 [projects.on-screen-text.release]
 build = "sh tools/pack-plugin.sh on-screen-text"
 assets = ["out/on-screen-text-*.loomp"]
@@ -170,6 +175,13 @@ platforms = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
 build = "sh tools/pack-plugin.sh narrate-video flow"
 install = false
 assets = ["out/narrate-video-*.loomp"]
+platforms = ["linux-x64"]
+
+[projects.motion-capture-clearer.release]
+# A plugin made of a flow: motion-capture twice, with video-upscale on the unclear stretch between.
+build = "sh tools/pack-plugin.sh motion-capture-clearer flow"
+install = false
+assets = ["out/motion-capture-clearer-*.loomp"]
 platforms = ["linux-x64"]
 
 [projects.whisper.release]
