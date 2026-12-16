@@ -3,14 +3,10 @@
 //! NVIDIA, Intel) when built with the `vulkan` feature. See README.md; the protocol is spoken by the
 //! SDK in libs/plugin-sdk.
 
-mod device;
-mod methods;
-mod models;
-mod speech;
-mod voice_activity;
+mod features;
 
 use loomgicplugins_plugin_sdk::serve_stdio;
 
 fn main() {
-    serve_stdio(methods::run_method);
+    serve_stdio(features::methods::run_method);
 }

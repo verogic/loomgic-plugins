@@ -2,11 +2,10 @@
 //! of their bodies. It sees bodies and never faces or names, and it says what moved, never what it
 //! means. See README.md; the protocol is spoken by the SDK in libs/plugin-sdk.
 
-mod methods;
-mod motion;
+mod features;
 
 use loomgicplugins_plugin_sdk::serve_stdio;
 
 fn main() {
-    serve_stdio(methods::run_method);
+    serve_stdio(features::methods::run_method);
 }

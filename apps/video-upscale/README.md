@@ -42,7 +42,7 @@ Real-CUGAN, another network for anime, is not here: no ONNX file of it could be 
 
 ## Where the models come from
 
-They are ONNX conversions of the official Real-ESRGAN weights that other people made, not files of the Real-ESRGAN authors: `vlad-grig/realesr-general-x4v3-onnx`, `Tomoali/realesr-animevideov3-onnx` and `bukuroo/RealESRGAN-ONNX`. Anyone could change a file in those repositories, so the plugin pins the SHA-256 of each file and refuses a file that does not match. To use a different file, change the sum in [the catalogue](src/models/model_catalog_config.rs) after you check the file.
+They are ONNX conversions of the official Real-ESRGAN weights that other people made, not files of the Real-ESRGAN authors: `vlad-grig/realesr-general-x4v3-onnx`, `Tomoali/realesr-animevideov3-onnx` and `bukuroo/RealESRGAN-ONNX`. Anyone could change a file in those repositories, so the plugin pins the SHA-256 of each file and refuses a file that does not match. To use a different file, change the sum in [the catalogue](src/features/models/model_catalog_config.rs) after you check the file.
 
 ## Licences
 

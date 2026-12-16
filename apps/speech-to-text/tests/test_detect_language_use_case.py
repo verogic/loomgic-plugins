@@ -5,9 +5,9 @@ from typing import Any
 
 import numpy as np
 import pytest
-from loomgicplugins_speech_to_text.actions import run_action
-from loomgicplugins_speech_to_text.language_detection import detect_language
-from loomgicplugins_speech_to_text.serve import Failure
+from loomgicplugins_speech_to_text.features.actions import run_action
+from loomgicplugins_speech_to_text.features.language_detection import detect_language
+from loomgicplugins_speech_to_text.features.serve import Failure
 
 RANKED = [("es", 0.021), ("pt", 0.9712), ("en", 0.004), ("fr", 0.003), ("de", 0.002), ("it", 0.001)]
 
