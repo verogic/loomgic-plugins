@@ -1,8 +1,8 @@
 {
   "name": "motion-capture",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Capture the motion of a person",
-  "description": "Turns a person in an ordinary video into a 3D animation: a skeleton as GLB and BVH files, or your own rigged model animated. One camera is enough: AI reads the keypoints of the body (and the feet and hands), and the depth is worked out from the lengths of the bones. It reads bodies, never faces or names.",
+  "description": "Turns a person in an ordinary video into a 3D animation: a skeleton as GLB and BVH files, or your own rigged model animated. One camera is enough, and two to four still cameras filming at the same time are more exact: AI reads the keypoints of the body (and the feet and hands), and the depth is worked out from the lengths of the bones. It reads bodies, never faces or names.",
   "category": "seen",
   "tags": [
     "pose",
@@ -46,7 +46,7 @@
   "actions": {
     "capture": {
       "title": "Capture the motion",
-      "description": "Reads the main person in a video (the one seen longest) and gives their motion as a 3D animation. It finds the keypoints of the body in every picture (the feet with body-feet, the fingers with whole-body), fills short gaps and smooths them, lifts them into 3D from the lengths of the bones (a person of the given height, seen by one camera), turns them into the rotations of a Mixamo-style skeleton, and keeps a planted foot still on the floor. It gives a GLB on a simple body, a BVH, and with model3d your own model animated. needsDetail says where the person was hard to read, so a flow can make that stretch clearer and run it again with enhanced. Limits: a camera that pans or zooms is not taken out (the body is right, the path over the floor is not); a joint hidden for long is held; depth can flip for a bone that points at the camera.",
+      "description": "Reads the main person in a video (the one seen longest) and gives their motion as a 3D animation. It finds the keypoints of the body in every picture (the feet with body-feet, the fingers with whole-body), fills short gaps and smooths them, lifts them into 3D from the lengths of the bones (a person of the given height, seen by one camera) or, with camera2 to camera4, places each keypoint where two cameras or more see it (the clips are lined up in time from the motion and the cameras placed from the person alone, with no chart to film), turns them into the rotations of a Mixamo-style skeleton, and keeps a planted foot still on the floor. It gives a GLB on a simple body, a BVH, and with model3d your own model animated. needsDetail says where the person was hard to read, so a flow can make that stretch clearer and run it again with enhanced. Limits: a camera that pans or zooms is not taken out (the body is right, the path over the floor is not); a joint hidden for long is held; depth can flip for a bone that points at the camera, unless another camera sees it; the cameras must stay still.",
       "icon": "person",
       "wants": {
         "media": {
@@ -59,6 +59,24 @@
           "media": "video",
           "format": "rgb24",
           "width": 960,
+          "everyMs": 33
+        },
+        "camera2": {
+          "media": "video",
+          "format": "rgb24",
+          "width": 480,
+          "everyMs": 33
+        },
+        "camera3": {
+          "media": "video",
+          "format": "rgb24",
+          "width": 480,
+          "everyMs": 33
+        },
+        "camera4": {
+          "media": "video",
+          "format": "rgb24",
+          "width": 480,
           "everyMs": 33
         }
       },
@@ -74,6 +92,42 @@
             "description": "The video of the person: a video as media.open gives it, or a stored file. loomgic decodes up to thirty colour pictures a second of it (every picture of an ordinary video), 480 pixels wide, so that a fast move is not missed between two pictures.",
             "x-ui": {
               "group": "everyday"
+            }
+          },
+          "camera2": {
+            "title": "Camera 2",
+            "type": [
+              "object",
+              "string",
+              "null"
+            ],
+            "description": "Optional: a video of the same moments from another still camera (camera 2). Each keypoint that two cameras or more see is placed where they agree, so the depth is measured, not guessed. The clips may start at different times: they are lined up from the motion (or give offsetsMs). Stand the cameras well apart (60 to 90 degrees around the person is best), each seeing the whole body.",
+            "x-ui": {
+              "group": "everyday"
+            }
+          },
+          "camera3": {
+            "title": "Camera 3",
+            "type": [
+              "object",
+              "string",
+              "null"
+            ],
+            "description": "Optional: a video of the same moments from another still camera (camera 3). Each keypoint that two cameras or more see is placed where they agree, so the depth is measured, not guessed. The clips may start at different times: they are lined up from the motion (or give offsetsMs). Stand the cameras well apart (60 to 90 degrees around the person is best), each seeing the whole body.",
+            "x-ui": {
+              "group": "advanced"
+            }
+          },
+          "camera4": {
+            "title": "Camera 4",
+            "type": [
+              "object",
+              "string",
+              "null"
+            ],
+            "description": "Optional: a video of the same moments from another still camera (camera 4). Each keypoint that two cameras or more see is placed where they agree, so the depth is measured, not guessed. The clips may start at different times: they are lined up from the motion (or give offsetsMs). Stand the cameras well apart (60 to 90 degrees around the person is best), each seeing the whole body.",
+            "x-ui": {
+              "group": "advanced"
             }
           },
           "detail": {
@@ -164,6 +218,25 @@
             "minimum": 0,
             "maximum": 86400000,
             "default": 0,
+            "x-ui": {
+              "group": "advanced",
+              "unit": "ms"
+            }
+          },
+          "offsetsMs": {
+            "title": "Camera offsets",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "maxItems": 3,
+            "description": "Optional, for cameras 2, 3 and 4 in order: the time in that camera's video of the moment at 0 ms in the first video, in milliseconds (negative when that camera started later). A null or a missing entry is found from the motion.",
             "x-ui": {
               "group": "advanced",
               "unit": "ms"
@@ -449,6 +522,55 @@
                 }
               }
             }
+          },
+          "placedFromViews": {
+            "title": "Share placed by several cameras",
+            "type": "number",
+            "description": "With other cameras: the share of the keypoints the first camera saw that two cameras or more placed (the rest are lifted from the first camera)."
+          },
+          "cameras": {
+            "title": "Cameras",
+            "type": "array",
+            "description": "With other cameras: each camera as it was found, the first one first.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "offsetMs": {
+                  "title": "Offset",
+                  "type": "number",
+                  "description": "The time in this camera's video of the moment at 0 ms in the first video, in milliseconds.",
+                  "x-ui": {
+                    "unit": "ms"
+                  }
+                },
+                "motionAgreement": {
+                  "title": "Motion agreement",
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "How well the motion in this clip matched the first one at that offset (1 at best); null when the offset was given."
+                },
+                "seen": {
+                  "title": "Seen",
+                  "type": "number",
+                  "description": "The share of the first video's pictures this camera saw the person in."
+                },
+                "focalPixels": {
+                  "title": "Focal length",
+                  "type": "number",
+                  "description": "The focal length found, in pixels of the decoded picture."
+                },
+                "position": {
+                  "title": "Position",
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "Where the camera stands in metres, in the frame of the first camera (x to the right, y down, z away from it)."
+                }
+              }
+            }
           }
         },
         "required": [
@@ -469,7 +591,7 @@
         },
         {
           "code": 422,
-          "description": "Nobody was followed through the video, a network could not be read, or the model cannot be animated (not a .glb with everything inside, or no hips found)."
+          "description": "Nobody was followed through the video, a network could not be read, the model cannot be animated (not a .glb with everything inside, or no hips found), or another camera could not be lined up in time or placed (too little shared view of the person)."
         },
         {
           "code": 503,

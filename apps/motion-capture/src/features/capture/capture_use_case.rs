@@ -7,12 +7,15 @@ use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use loomgicplugins_work_files::unique_work_file_name;
 use serde_json::{json, Value};
 
+use crate::features::cameras::{see_in_3d, Clip};
 use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::retarget::retarget;
-use crate::features::skeleton::{lift_depth, point, pose_motion, HandShape, Points, POINTS};
+use crate::features::skeleton::{
+    join_views, lift_depth, point, pose_motion, HandShape, Points, POINTS,
+};
 
 use super::capture_options_contract::Detail;
 use super::read_capture_options_mapper::read_capture_options;
@@ -20,17 +23,22 @@ use super::read_capture_options_mapper::read_capture_options;
 /// A wrist at least this sure without a hand found counts as a hand missed.
 const WRIST_SEEN: f64 = 0.5;
 
+/// The inputs of the cameras after the first, in order.
+const MORE_CAMERAS: [&str; 3] = ["camera2", "camera3", "camera4"];
+
 /// The `capture` action: the 3D animation of the main person in a video.
 ///
 /// Params: `media` (a video, decoded by loomgic), `enhanced` (an optional clearer copy of a
-/// stretch, decoded too, starting at `enhancedFromMs`), and the options of
+/// stretch, decoded too, starting at `enhancedFromMs`), `camera2` to `camera4` (optional videos
+/// of the same moments from other still cameras, decoded too), and the options of
 /// [`read_capture_options`]. It reads the people in every picture, follows the one seen longest,
-/// lifts their keypoints into 3D and turns them into joint rotations.
+/// lifts their keypoints into 3D and turns them into joint rotations. With other cameras, each
+/// keypoint that two views or more see is placed where they agree instead of lifted from one.
 ///
 /// # Returns
 ///
 /// `{ animation, bvh, model?, person, people, pictures, fromMs, toMs, needsDetail, matched?,
-/// driven?, missing?, detail, poseModel, device }`. `animation` is a GLB with a simple body,
+/// driven?, missing?, detail, poseModel, device, cameras?, placedFromViews? }`. `animation` is a GLB with a simple body,
 /// `bvh` the same motion for animation tools, `model` the given model animated.
 ///
 /// # Errors
@@ -43,6 +51,12 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     let video = decoded(params, "media")?
         .ok_or_else(|| Failure::status(400, "media is missing: give a video"))?;
     let copy = decoded(params, "enhanced")?;
+    let mut more = Vec::new();
+    for key in MORE_CAMERAS {
+        if let Some(video) = decoded(params, key)? {
+            more.push((key, video));
+        }
+    }
     let work_dir = cancel
         .work_dir()
         .ok_or_else(|| {
@@ -103,7 +117,37 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         None => None,
     };
     cancel.progress("lifting the body into 3D");
-    let lifted = lift_depth(&main.frames, options.height, nearness.as_deref());
+    let mut lifted = lift_depth(&main.frames, options.height, nearness.as_deref());
+    let mut seen_by = None;
+    if !more.is_empty() {
+        let mut others = Vec::new();
+        for (number, (key, video)) in more.iter().enumerate() {
+            cancel.progress(&format!("reading the person in {key}"));
+            let (tracks, _) = read_tracks(video, None, &settings, cancel)?;
+            let track = tracks.into_iter().next().ok_or_else(|| {
+                Failure::status(
+                    422,
+                    format!("nobody was followed in camera {} ({key})", number + 2),
+                )
+            })?;
+            others.push((track, (video.width as u32, video.height as u32)));
+        }
+        cancel.progress("placing the cameras and the body in 3D");
+        let mut clips = vec![Clip {
+            times_ms: &main.times_ms,
+            frames: &main.frames,
+            size: (video.width as u32, video.height as u32),
+        }];
+        clips.extend(others.iter().map(|(track, size)| Clip {
+            times_ms: &track.times_ms,
+            frames: &track.frames,
+            size: *size,
+        }));
+        let seen = see_in_3d(&clips, &options.camera_offsets_ms, options.height)
+            .map_err(|message| Failure::status(422, message))?;
+        lifted = join_views(&lifted, &seen.points);
+        seen_by = Some(seen);
+    }
     let hand_shapes: Option<Vec<[Option<HandShape>; 2]>> = (options.detail == Detail::WholeBody)
         .then(|| {
             main.hands
@@ -165,6 +209,23 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         "poseModel": options.model.name,
         "device": report.map(|report| report.to_value()),
     });
+    if let Some(seen) = &seen_by {
+        result["placedFromViews"] = json!(seen.placed);
+        result["cameras"] = seen
+            .cameras
+            .iter()
+            .map(|found| {
+                let at = found.camera.position();
+                json!({
+                    "offsetMs": found.offset_ms.round(),
+                    "motionAgreement": found.agreement,
+                    "seen": found.seen,
+                    "focalPixels": found.camera.focal.round(),
+                    "position": [at.x, at.y, at.z],
+                })
+            })
+            .collect();
+    }
     if let Some(bytes) = model_bytes {
         cancel.progress("animating the model");
         let done = retarget(&bytes, &motion, options.bone_mapping.as_ref()).map_err(|message| {
