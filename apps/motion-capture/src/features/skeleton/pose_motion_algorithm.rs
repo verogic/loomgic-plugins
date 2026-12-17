@@ -2,6 +2,7 @@ use crate::shared::geometry::{Quat, Vec3};
 use crate::shared::smoothing::OneEuro;
 
 use super::camera_tilt_algorithm::level_floor;
+use super::hand_track_algorithm::clean_hands;
 use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
@@ -27,7 +28,9 @@ pub type HandShape = [Vec3; 21];
 /// Each bone is aimed at the next keypoint, and turned about itself so that its hinge or its front
 /// faces the way the body shows: the knee bends forwards in the plane of the thigh and the shin,
 /// the elbow in the plane of the arm, the hips and the chest face the way the hips and the
-/// shoulders do, the head the way the nose does. A finger follows the hand model's landmarks.
+/// shoulders do, the head the way the nose does. A finger follows the hand model's landmarks,
+/// once a hand read against its forearm is left out, short gaps are filled and the landmarks are
+/// smoothed.
 /// The path of the hips keeps the lower foot still on the floor (the camera may move, so the
 /// picture cannot tell where the person is). The floor is levelled first, so that a person who
 /// stands straight is upright on it even when the phone pointed up or down.
@@ -55,6 +58,8 @@ pub fn pose_motion(
     height: f64,
 ) -> Motion {
     let joints = skeleton(hands.is_some());
+    let hands = hands.map(|all| clean_hands(times_ms, &lifted.points, all));
+    let hands = hands.as_deref();
     let mut world = smooth_world(times_ms, &lifted.points);
     level_floor(&mut world, height);
     let mut collision = SelfCollision::new();
@@ -132,7 +137,7 @@ fn smooth_world(
         .collect();
     let times: Vec<f64> = times_ms.iter().map(|&t| t as f64 / 1000.0).collect();
     let filter = OneEuro {
-        min_cutoff: 2.0,
+        min_cutoff: 3.0,
         beta: 1.0,
         d_cutoff: 1.0,
     };
@@ -146,9 +151,9 @@ fn smooth_world(
                 .map(|frame| frame[joint].map_or(0.0, get))
                 .collect()
         };
-        let xs = filter.filter(&axis(|v| v.x), &times);
-        let ys = filter.filter(&axis(|v| v.y), &times);
-        let zs = filter.filter(&axis(|v| v.z), &times);
+        let xs = filter.filter_both_ways(&axis(|v| v.x), &times);
+        let ys = filter.filter_both_ways(&axis(|v| v.y), &times);
+        let zs = filter.filter_both_ways(&axis(|v| v.z), &times);
         for (t, frame) in world.iter_mut().enumerate() {
             frame[joint] = Some(Vec3::new(xs[t], ys[t], zs[t]));
         }

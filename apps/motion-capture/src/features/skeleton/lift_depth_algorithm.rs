@@ -82,6 +82,9 @@ const MAP: f64 = 4.0;
 /// How much a pose whose centre of mass lies beyond the feet costs, for each tenth of a metre
 /// (up to three tenths, so that a jump is not forced down).
 const BALANCE: f64 = 2.0;
+/// The most times the legs are chosen to find the slope of the floor; it stops sooner once the
+/// slope changes by less than half a degree.
+const FLOOR_ROUNDS: usize = 4;
 /// How much a leg bone that reaches straight along the line of sight costs, against one that
 /// lies in the plane facing the camera.
 const LEAN: f64 = 1.5;
@@ -192,21 +195,29 @@ pub fn lift_depth(
         .map(|((frame, &s), torso)| torso_points(frame, s, torso_lengths, torso.1))
         .collect();
     let frames_torso: Vec<Torso> = torsos.iter().map(|(torso, _)| *torso).collect();
-    // The phone may point up or down. A first choice of the legs, against the spine of standing
-    // pictures, shows the slope of the floor between the feet of wide stances; the legs are then
-    // chosen again against that floor.
+    // The phone may point up or down. A choice of the legs, first against the spine of standing
+    // pictures, shows the slope of the floor between the feet of wide stances; the legs are chosen
+    // again against that floor until the slope holds.
     let mut up = camera_up(frames, &points);
-    let mut first = points.clone();
-    solve_legs(
-        frames,
-        &scale,
-        (height, up),
-        &lengths,
-        &frames_torso,
-        &mut first,
-    );
-    if let Some(slope) = floor_slope(&first, height) {
-        up = Vec3::new(0.0, -1.0, slope).normalized().unwrap_or(up);
+    for _ in 0..FLOOR_ROUNDS {
+        let mut trial = points.clone();
+        solve_legs(
+            frames,
+            &scale,
+            (height, up),
+            &lengths,
+            &frames_torso,
+            &mut trial,
+        );
+        let Some(slope) = floor_slope(&trial, height) else {
+            break;
+        };
+        let next = Vec3::new(0.0, -1.0, slope).normalized().unwrap_or(up);
+        let settled = next.dot(up) > (0.5_f64).to_radians().cos();
+        up = next;
+        if settled {
+            break;
+        }
     }
     for (at, limb) in LIMBS.iter().enumerate() {
         if at == LEGS[0] {
