@@ -48,7 +48,8 @@ pub fn to_halpe(keypoints: &[(f64, f64, f64)]) -> Points {
 
 /// Cleans the keypoints of one track: a point missing (or unsure) for up to a second is drawn
 /// between the pictures around it, a longer gap holds the nearest value, and every coordinate is
-/// smoothed with the One Euro filter scaled to the size of the person.
+/// smoothed with the One Euro filter scaled to the size of the person, run forwards and backwards
+/// so that a fast move does not lag.
 ///
 /// # Parameters
 ///
@@ -63,8 +64,8 @@ pub fn clean_track(times_ms: &[u64], frames: &[Points]) -> Vec<Points> {
     let times: Vec<f64> = times_ms.iter().map(|&t| t as f64 / 1000.0).collect();
     let size = person_size(frames);
     let filter = OneEuro {
-        min_cutoff: 1.2,
-        beta: 0.6 / size.max(1.0),
+        min_cutoff: 2.0,
+        beta: 1.5 / size.max(1.0),
         d_cutoff: 1.0,
     };
     let mut out = frames.to_vec();
@@ -106,8 +107,8 @@ pub fn clean_track(times_ms: &[u64], frames: &[Points]) -> Vec<Points> {
             };
             (xs[t], ys[t], scores[t]) = (x, y, score);
         }
-        let xs = filter.filter(&xs, &times);
-        let ys = filter.filter(&ys, &times);
+        let xs = filter.filter_both_ways(&xs, &times);
+        let ys = filter.filter_both_ways(&ys, &times);
         for t in 0..frames.len() {
             out[t][joint] = Point2 {
                 x: xs[t],
@@ -125,7 +126,10 @@ fn person_size(frames: &[Points]) -> f64 {
     let mut lengths: Vec<f64> = frames
         .iter()
         .filter(|f| f[p::NECK].score >= SEEN && f[p::MID_HIP].score >= SEEN)
-        .map(|f| ((f[p::NECK].x - f[p::MID_HIP].x).powi(2) + (f[p::NECK].y - f[p::MID_HIP].y).powi(2)).sqrt())
+        .map(|f| {
+            ((f[p::NECK].x - f[p::MID_HIP].x).powi(2) + (f[p::NECK].y - f[p::MID_HIP].y).powi(2))
+                .sqrt()
+        })
         .collect();
     if lengths.is_empty() {
         return 100.0;
@@ -145,8 +149,16 @@ mod tests {
             .map(|t| {
                 let mut points = [Point2::default(); POINTS];
                 let jitter = if t % 2 == 0 { 2.0 } else { -2.0 };
-                points[p::NECK] = Point2 { x: 100.0, y: 100.0, score: 0.9 };
-                points[p::MID_HIP] = Point2 { x: 100.0, y: 200.0, score: 0.9 };
+                points[p::NECK] = Point2 {
+                    x: 100.0,
+                    y: 100.0,
+                    score: 0.9,
+                };
+                points[p::MID_HIP] = Point2 {
+                    x: 100.0,
+                    y: 200.0,
+                    score: 0.9,
+                };
                 let seen = !(5..8).contains(&t) && t < 25;
                 points[p::NOSE] = Point2 {
                     x: 100.0 + t as f64 * 2.0 + jitter,
@@ -158,7 +170,11 @@ mod tests {
             .collect();
         let clean = clean_track(&times, &frames);
         assert_eq!(clean[6][p::NOSE].score, FILLED_SCORE);
-        assert!((clean[6][p::NOSE].x - 112.0).abs() < 4.0, "{}", clean[6][p::NOSE].x);
+        assert!(
+            (clean[6][p::NOSE].x - 112.0).abs() < 4.0,
+            "{}",
+            clean[6][p::NOSE].x
+        );
         assert_eq!(clean[30][p::NOSE].score, 0.1);
         let wobble = (clean[21][p::NOSE].x - clean[20][p::NOSE].x).abs();
         assert!(wobble < 4.0, "{wobble}");

@@ -53,13 +53,13 @@
           "media": "video",
           "format": "rgb24",
           "width": 480,
-          "everyMs": 50
+          "everyMs": 33
         },
         "enhanced": {
           "media": "video",
           "format": "rgb24",
           "width": 960,
-          "everyMs": 50
+          "everyMs": 33
         }
       },
       "inputs": {
@@ -71,7 +71,7 @@
               "object",
               "string"
             ],
-            "description": "The video of the person: a video as media.open gives it, or a stored file. loomgic decodes twenty colour pictures a second of it, 480 pixels wide.",
+            "description": "The video of the person: a video as media.open gives it, or a stored file. loomgic decodes up to thirty colour pictures a second of it (every picture of an ordinary video), 480 pixels wide, so that a fast move is not missed between two pictures.",
             "x-ui": {
               "group": "everyday"
             }
