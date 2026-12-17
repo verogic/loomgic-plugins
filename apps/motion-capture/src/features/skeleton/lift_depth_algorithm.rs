@@ -82,6 +82,19 @@ const MAP: f64 = 4.0;
 /// How much a pose whose centre of mass lies beyond the feet costs, for each tenth of a metre
 /// (up to three tenths, so that a jump is not forced down).
 const BALANCE: f64 = 2.0;
+/// The places in [`LIMBS`] of the upper arm and the forearm of the left and of the right arm.
+const ARMS: [[usize; 2]; 2] = [[2, 3], [4, 5]];
+/// How thick the torso is around the spine, as a share of the height, with an arm around it.
+const TORSO_REACH: f64 = 0.09;
+/// How thick the body itself is around the spine, as a share of the height.
+const TORSO_BODY: f64 = 0.07;
+/// How much an arm bone that crosses the spine in 3D costs: as much as passing through.
+const CROSSING: f64 = 30.0;
+/// How much an arm point deep inside the torso costs.
+const INSIDE: f64 = 2.0;
+/// How much an arm point that passes through the torso from one picture to the next costs: more
+/// than the sharpest turn the smoothness allows.
+const THROUGH: f64 = 30.0;
 /// The most times the legs are chosen to find the slope of the floor; it stops sooner once the
 /// slope changes by less than half a degree.
 const FLOOR_ROUNDS: usize = 4;
@@ -230,7 +243,18 @@ pub fn lift_depth(
                 &mut points,
             );
         }
-        if limb.parent == limb.child || LEGS.contains(&at) {
+        if let Some(arm) = ARMS.iter().find(|arm| arm[0] == at) {
+            solve_arm(
+                frames,
+                &scale,
+                (height, &lengths),
+                *arm,
+                nearness,
+                &frames_torso,
+                &mut points,
+            );
+        }
+        if limb.parent == limb.child || LEGS.contains(&at) || ARMS.iter().any(|a| a.contains(&at)) {
             continue;
         }
         let length = lengths[at];
@@ -516,6 +540,161 @@ fn solve_limb(
             points[t][limb.child] = Some(parent + candidates[t][state]);
         }
     }
+}
+
+/// Where `point` is against the torso (the spine from the middle of the hips to the neck, `reach`
+/// thick), in the camera frame: `None` when it is clear of the torso in the picture, otherwise the
+/// side in depth (-1 nearer the camera, 1 further) and how deep inside the torso it is (0 on its
+/// surface or outside, 1 on the spine).
+fn torso_side(at: &[Option<Vec3>; POINTS], point: Vec3, reach: f64) -> Option<(f64, f64)> {
+    let (a, b) = (at[p::MID_HIP]?, at[p::NECK]?);
+    let line = b - a;
+    let share = ((point - a).dot(line) / line.dot(line).max(1e-12)).clamp(0.0, 1.0);
+    let near = a + line * share;
+    let flat = (point.x - near.x).powi(2) + (point.y - near.y).powi(2);
+    if flat >= reach * reach {
+        return None;
+    }
+    let gap = (reach * reach - flat).sqrt();
+    let here = point.z - near.z;
+    let side = if here < 0.0 { -1.0 } else { 1.0 };
+    Some((side, (1.0 - here.abs() / gap).max(0.0)))
+}
+
+/// One way to place an arm in one picture: the points with its elbow and wrist placed, and each
+/// of the two against the torso (see [`torso_side`]).
+type ArmWay = ([Option<Vec3>; POINTS], [Option<(f64, f64)>; 2]);
+
+/// Chooses the depth signs of the upper arm and the forearm of one arm together (four ways in each
+/// picture) for the whole video, then places the elbow and the wrist.
+///
+/// Besides the rules, the depth map and smooth motion, an elbow or a wrist over the torso in the
+/// picture must be in front of it or behind it: inside it costs more, and passing from one side to
+/// the other while it stays over the torso (through the body) costs more than any turn.
+fn solve_arm(
+    frames: &[Points],
+    scale: &[f64],
+    (height, lengths): (f64, &[f64]),
+    arm: [usize; 2],
+    nearness: Option<&[[Option<f64>; POINTS]]>,
+    torsos: &[Torso],
+    points: &mut [[Option<Vec3>; POINTS]],
+) {
+    let candidates: Vec<[[Vec3; 2]; 2]> = frames
+        .iter()
+        .zip(scale)
+        .map(|(frame, &s)| {
+            arm.map(|at| {
+                let bone = &LIMBS[at];
+                [1.0, -1.0]
+                    .map(|sign| direction(frame, bone.parent, bone.child, s, lengths[at], sign))
+            })
+        })
+        .collect();
+    let sign_of = |state: usize, bone: usize| (state >> bone) & 1;
+    let placed = |t: usize, state: usize| -> [Option<Vec3>; POINTS] {
+        let mut at = points[t];
+        for (k, &limb) in arm.iter().enumerate() {
+            let bone = &LIMBS[limb];
+            let seen = frames[t][bone.child].score > 0.0 && frames[t][bone.parent].score > 0.0;
+            at[bone.child] = match (seen, at[bone.parent]) {
+                (true, Some(parent)) => Some(parent + candidates[t][k][sign_of(state, k)]),
+                _ => None,
+            };
+        }
+        at
+    };
+    let reach = TORSO_REACH * height;
+    let joints = arm.map(|at| LIMBS[at].child);
+    // For each picture and way: the placed points and each joint against the torso.
+    let ways: Vec<Vec<ArmWay>> = (0..frames.len())
+        .map(|t| {
+            (0..4)
+                .map(|state| {
+                    let at = placed(t, state);
+                    let sides = joints.map(|j| at[j].and_then(|q| torso_side(&at, q, reach)));
+                    (at, sides)
+                })
+                .collect()
+        })
+        .collect();
+    let unary: Vec<Vec<f64>> = (0..frames.len())
+        .map(|t| {
+            let near = nearness.and_then(|all| all.get(t));
+            (0..4)
+                .map(|state| {
+                    let (at, sides) = &ways[t][state];
+                    let bones: f64 = arm
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &limb)| {
+                            let bone = &LIMBS[limb];
+                            let dir = candidates[t][k][sign_of(state, k)];
+                            let weight = frames[t][bone.child].score.clamp(0.1, 1.0);
+                            (rule_cost(bone, dir, &torsos[t], at, height)
+                                + map_cost(near, bone.parent, bone.child, dir))
+                                * weight
+                        })
+                        .sum();
+                    let inside: f64 = sides.iter().flatten().map(|(_, deep)| INSIDE * deep).sum();
+                    let crossing: f64 = arm
+                        .iter()
+                        .map(|&limb| {
+                            let bone = &LIMBS[limb];
+                            match (at[bone.parent], at[bone.child]) {
+                                (Some(from), Some(to)) => {
+                                    CROSSING * bone_in_torso(at, from, to, TORSO_BODY * height)
+                                }
+                                _ => 0.0,
+                            }
+                        })
+                        .sum();
+                    bones + inside + crossing
+                })
+                .collect()
+        })
+        .collect();
+    let chosen = viterbi(&unary, |t, a, b| {
+        let turns: f64 = (0..2)
+            .map(|k| {
+                unit_change(
+                    candidates[t - 1][k][sign_of(a, k)],
+                    candidates[t][k][sign_of(b, k)],
+                )
+            })
+            .sum::<f64>()
+            * SMOOTHNESS;
+        let through: f64 = (0..2)
+            .map(|k| match (ways[t - 1][a].1[k], ways[t][b].1[k]) {
+                (Some((before, _)), Some((now, _))) if before != now => THROUGH,
+                _ => 0.0,
+            })
+            .sum();
+        turns + through
+    });
+    for (t, &state) in chosen.iter().enumerate() {
+        for &j in &joints {
+            points[t][j] = ways[t][state].0[j];
+        }
+    }
+}
+
+/// How deep a bone from `from` to `to` goes into the body around the spine (the middle of the
+/// hips to the neck, `radius` thick) in 3D: 0 when it stays out, 1 when it crosses the spine.
+fn bone_in_torso(at: &[Option<Vec3>; POINTS], from: Vec3, to: Vec3, radius: f64) -> f64 {
+    let (Some(a), Some(b)) = (at[p::MID_HIP], at[p::NECK]) else {
+        return 0.0;
+    };
+    let line = b - a;
+    let length = line.dot(line).max(1e-12);
+    (1..8)
+        .map(|k| {
+            let q = from.lerp(to, k as f64 / 8.0);
+            let near = a + line * ((q - a).dot(line) / length).clamp(0.0, 1.0);
+            let gap = q - near;
+            (1.0 - gap.dot(gap).sqrt() / radius).max(0.0)
+        })
+        .fold(0.0, f64::max)
 }
 
 /// Chooses the depth signs of both legs together (sixteen ways in each picture) for the whole
@@ -871,6 +1050,44 @@ mod tests {
             measured < 0.05,
             "the worst wrist depth error with the map was {measured} m"
         );
+    }
+
+    #[test]
+    fn a_forearm_from_behind_the_back_to_the_front_crosses_the_torso() {
+        let mut at = [None; POINTS];
+        at[p::MID_HIP] = Some(Vec3::new(0.0, 0.0, 0.0));
+        at[p::NECK] = Some(Vec3::new(0.0, -0.5, 0.0));
+        let through = bone_in_torso(
+            &at,
+            Vec3::new(0.0, -0.3, 0.2),
+            Vec3::new(0.05, -0.3, -0.2),
+            0.12,
+        );
+        let beside = bone_in_torso(
+            &at,
+            Vec3::new(0.3, -0.3, 0.2),
+            Vec3::new(0.3, -0.3, -0.2),
+            0.12,
+        );
+        assert!(through > 0.5, "{through}");
+        assert_eq!(beside, 0.0);
+    }
+
+    #[test]
+    fn a_point_over_the_torso_has_a_side_and_a_depth_inside() {
+        let mut at = [None; POINTS];
+        at[p::MID_HIP] = Some(Vec3::new(0.0, 0.0, 0.0));
+        at[p::NECK] = Some(Vec3::new(0.0, -0.5, 0.0));
+        let reach = 0.15;
+        assert_eq!(
+            torso_side(&at, Vec3::new(0.0, -0.2, 0.0), reach),
+            Some((1.0, 1.0))
+        );
+        assert_eq!(
+            torso_side(&at, Vec3::new(0.0, -0.2, -0.3), reach),
+            Some((-1.0, 0.0))
+        );
+        assert_eq!(torso_side(&at, Vec3::new(0.3, -0.2, 0.0), reach), None);
     }
 
     #[test]

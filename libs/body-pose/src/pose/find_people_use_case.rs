@@ -8,6 +8,7 @@ use crate::session::with_network;
 
 use super::detect_people_use_case::detect_people;
 use super::estimate_rtmpose_use_case::estimate_rtmpose;
+use super::mirror_algorithm::{average_mirrored, can_mirror, mirror_box, mirror_picture};
 use super::movenet_algorithm::{decode_movenet, prepare_movenet_input};
 
 /// MoveNet rates the people it finds lower than a detector does (0.3 to 0.45 for people who are
@@ -22,6 +23,10 @@ pub struct FindSettings {
     pub min_score: f32,
     /// No more people than this are followed in a picture.
     pub most: usize,
+    /// Each person is read again in the picture turned left to right, and the two readings are
+    /// averaged: steadier keypoints for twice the pose network's time. Only the RTMPose
+    /// pipeline with 17 or 26 keypoints does it.
+    pub mirrored: bool,
 }
 
 /// The people in one `rgb24` picture of `size` (width, height) with the keypoints of their bodies,
@@ -50,9 +55,22 @@ pub fn find_people(
             )?;
             let mut people = Vec::with_capacity(boxes.len());
             let mut report = None;
+            let mirror = (settings.mirrored && can_mirror(spec.keypoints))
+                .then(|| mirror_picture(rgb, size));
             for bbox in &boxes {
-                let (person, used) =
+                let (mut person, used) =
                     estimate_rtmpose(&paths.pose, settings.device, rgb, size, bbox)?;
+                if let Some(turned) = &mirror {
+                    let (other, _) = estimate_rtmpose(
+                        &paths.pose,
+                        settings.device,
+                        turned,
+                        size,
+                        &mirror_box(bbox, size.0),
+                    )?;
+                    person.keypoints =
+                        average_mirrored(&person.keypoints, &other.keypoints, size.0);
+                }
                 people.push(person);
                 report = Some(used);
             }

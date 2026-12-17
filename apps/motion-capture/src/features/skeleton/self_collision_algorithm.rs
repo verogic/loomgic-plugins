@@ -105,8 +105,9 @@ impl SelfCollision {
     /// Moves the limbs of one picture out of the body parts they go into.
     ///
     /// A point inside a capsule goes in front of it or behind it, on the side where it already
-    /// is; while it stays in contact, it keeps the side it had in the picture before, so that a
-    /// hand that slides across the chest does not jump through it.
+    /// is. While the point stays over the part in the picture, it keeps the side it had in the
+    /// picture before, even when the depth found for it jumps to the other side: a limb passes
+    /// from the front of a part to its back only around it, never through it.
     ///
     /// # Parameters
     ///
@@ -131,19 +132,19 @@ impl SelfCollision {
                 let near = nearest_on(a, b, moved);
                 let flat = (moved.x - near.x).powi(2) + (moved.y - near.y).powi(2);
                 if flat >= reach * reach {
+                    // Clear of the part in the picture: the limb may pass to its other side.
+                    *side = None;
                     break;
                 }
                 let gap = (reach * reach - flat).sqrt();
                 let here = moved.z - near.z;
-                if here.abs() >= gap - 1e-12 {
+                let chosen = *side.get_or_insert(if here < 0.0 { -1.0 } else { 1.0 });
+                if here * chosen >= gap - 1e-12 {
                     break;
                 }
-                let chosen = side.unwrap_or(if here < 0.0 { -1.0 } else { 1.0 });
-                *side = Some(chosen);
                 moved.z = near.z + chosen * gap;
             }
             if moved.z == point.z {
-                *side = None;
                 continue;
             }
             let shift = moved.z - point.z;
@@ -222,6 +223,22 @@ mod tests {
             depths.push(points[p::RIGHT_WRIST].unwrap().z);
         }
         assert!(depths.iter().all(|&z| z > 0.0), "{depths:?}");
+    }
+
+    #[test]
+    fn a_hand_over_the_chest_cannot_jump_behind_it_until_it_clears_the_body() {
+        let mut collision = SelfCollision::new();
+        let mut depths = Vec::new();
+        // In front, then a depth far behind while still over the chest, then out to the side
+        // in the picture, then behind.
+        for (x, z) in [(0.0, 0.2), (0.0, -0.2), (0.3, -0.2), (0.0, -0.2)] {
+            let mut points = standing();
+            points[p::RIGHT_WRIST] = Some(Vec3::new(x * H, 0.15 * H, z * H));
+            collision.separate(&mut points, H);
+            depths.push(points[p::RIGHT_WRIST].unwrap().z);
+        }
+        assert!(depths[1] > 0.0, "it went through the chest: {depths:?}");
+        assert!(depths[3] < 0.0, "it could not go round: {depths:?}");
     }
 
     #[test]
