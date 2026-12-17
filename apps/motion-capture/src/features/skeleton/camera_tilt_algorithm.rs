@@ -3,33 +3,45 @@ use crate::shared::geometry::Vec3;
 use super::bone_lengths_algorithm::upright;
 use super::points_model::{point as p, Points, POINTS};
 
-/// The fewest pictures of the person standing straight that the tilt is measured from.
+/// The fewest pictures that the tilt is measured from.
 const ENOUGH: usize = 10;
+/// How far apart in depth (a share of the body height) the ankles must be for the line between
+/// them to tell the slope of the floor.
+const WIDE: f64 = 0.15;
 
-/// Turns the points of every picture about the left–right axis so that a person standing straight
-/// is upright: the floor then lies level under the body even when the phone pointed up or down.
+/// Turns the points of every picture about the left–right axis so that the floor lies level
+/// under the body even when the phone pointed up or down.
 ///
 /// The depth step takes "up" from the picture, as if the phone was held level. A phone that
-/// points down makes the person lean in depth against the floor. The lean is measured in the
-/// pictures where the person stands straight (each leg straight within 15° and the spine within
-/// 20° of vertical, across the picture), from the middle of the ankles to the neck, and the
-/// median of it is taken out of every picture. Nothing is turned with fewer than 10 such pictures.
+/// points down shows a foot further away higher in the picture, so the floor slopes in depth.
+/// The slope is the median, over the pictures where the ankles are at least 15% of the height
+/// apart in depth (a wide stance, both feet on the floor), of the height difference of the
+/// ankles over their depth difference. Without 10 such pictures, the lean of the person where
+/// they stand straight (each leg straight within 15° and the spine within 20° of vertical, across
+/// the picture), from the middle of the ankles to the neck, is taken out instead; nothing is
+/// turned without 10 of those either.
 ///
 /// # Parameters
 ///
 /// - `world`: the points of each picture with x to the right, y up and z towards the camera;
 ///   turned in place.
+/// - `height`: the height of the person in metres.
 ///
 /// # Returns
 ///
-/// The tilt taken out, in radians (positive when the person leaned towards the camera).
-pub fn level_floor(world: &mut [[Option<Vec3>; POINTS]]) -> f64 {
-    let mut leans: Vec<f64> = world.iter().filter_map(standing_lean).collect();
-    if leans.len() < ENOUGH {
-        return 0.0;
-    }
-    leans.sort_by(f64::total_cmp);
-    let tilt = leans[leans.len() / 2];
+/// The tilt taken out, in radians.
+pub fn level_floor(world: &mut [[Option<Vec3>; POINTS]], height: f64) -> f64 {
+    let tilt = match floor_slope(world, height) {
+        Some(slope) => (-slope).atan(),
+        None => {
+            let mut leans: Vec<f64> = world.iter().filter_map(standing_lean).collect();
+            if leans.len() < ENOUGH {
+                return 0.0;
+            }
+            leans.sort_by(f64::total_cmp);
+            leans[leans.len() / 2]
+        }
+    };
     let (sin, cos) = tilt.sin_cos();
     for frame in world.iter_mut() {
         for v in frame.iter_mut().flatten() {
@@ -68,6 +80,34 @@ pub fn camera_up(frames: &[Points], points: &[[Option<Vec3>; POINTS]]) -> Vec3 {
     leans.sort_by(f64::total_cmp);
     let (sin, cos) = leans[leans.len() / 2].sin_cos();
     Vec3::new(0.0, -cos, sin)
+}
+
+/// The slope of the floor in depth: the median of the height difference of the ankles over their
+/// depth difference, in the pictures where the ankles are at least [`WIDE`] of the height apart
+/// in depth; `None` with fewer than [`ENOUGH`] such pictures. The same in the camera frame (y
+/// down, z away) and in a frame with y up and z towards the camera, since both signs turn.
+///
+/// # Parameters
+///
+/// - `points`: the 3D points of each picture.
+/// - `height`: the height of the person in metres.
+///
+/// # Returns
+///
+/// The height change of the floor for each metre of depth.
+pub fn floor_slope(points: &[[Option<Vec3>; POINTS]], height: f64) -> Option<f64> {
+    let mut slopes: Vec<f64> = points
+        .iter()
+        .filter_map(|at| {
+            let line = at[p::LEFT_ANKLE]? - at[p::RIGHT_ANKLE]?;
+            (line.z.abs() >= WIDE * height).then(|| line.y / line.z)
+        })
+        .collect();
+    if slopes.len() < ENOUGH {
+        return None;
+    }
+    slopes.sort_by(f64::total_cmp);
+    Some(slopes[slopes.len() / 2])
 }
 
 /// The lean in depth of a person standing straight in one picture, in radians: `None` when the
@@ -118,7 +158,7 @@ mod tests {
     #[test]
     fn a_tilted_camera_is_levelled_so_that_standing_is_upright() {
         let mut world: Vec<_> = (0..12).map(|_| standing(-0.25)).collect();
-        let tilt = level_floor(&mut world);
+        let tilt = level_floor(&mut world, 1.7);
         assert!((tilt + 0.25).abs() < 1e-9, "{tilt}");
         let lean = standing_lean(&world[0]).unwrap();
         assert!(lean.abs() < 1e-9, "{lean}");
@@ -127,7 +167,29 @@ mod tests {
     #[test]
     fn too_few_standing_pictures_turn_nothing() {
         let mut world: Vec<_> = (0..5).map(|_| standing(-0.25)).collect();
-        assert_eq!(level_floor(&mut world), 0.0);
+        assert_eq!(level_floor(&mut world, 1.7), 0.0);
         assert!((standing_lean(&world[0]).unwrap() + 0.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_wide_stance_on_a_sloping_floor_levels_the_floor() {
+        // A camera pointing 17° down: the far foot shows higher, 0.31 m for each metre of depth.
+        let slope = -(17.0_f64.to_radians().tan());
+        let mut world: Vec<_> = (0..12)
+            .map(|_| {
+                let mut at = standing(0.0);
+                at[p::LEFT_ANKLE] = Some(Vec3::new(0.1, -0.83, 0.3));
+                at[p::RIGHT_ANKLE] = Some(Vec3::new(-0.1, -0.83 - 0.6 * slope, -0.3));
+                at
+            })
+            .collect();
+        assert!((floor_slope(&world, 1.7).unwrap() - slope).abs() < 1e-9);
+        let tilt = level_floor(&mut world, 1.7);
+        assert!((tilt - 17.0_f64.to_radians()).abs() < 1e-9, "{tilt}");
+        let (left, right) = (
+            world[0][p::LEFT_ANKLE].unwrap(),
+            world[0][p::RIGHT_ANKLE].unwrap(),
+        );
+        assert!((left.y - right.y).abs() < 1e-9, "{} {}", left.y, right.y);
     }
 }

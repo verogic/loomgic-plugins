@@ -56,7 +56,7 @@ pub fn pose_motion(
 ) -> Motion {
     let joints = skeleton(hands.is_some());
     let mut world = smooth_world(times_ms, &lifted.points);
-    level_floor(&mut world);
+    level_floor(&mut world, height);
     let mut collision = SelfCollision::new();
     for frame in world.iter_mut() {
         collision.separate(frame, height);
