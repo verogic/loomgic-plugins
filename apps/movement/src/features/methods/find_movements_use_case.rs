@@ -45,6 +45,7 @@ pub fn find_movements(params: &Value, cancel: &Cancel) -> Result<Value, Failure>
         device: options.device,
         min_score: options.min_person_score,
         most: options.most_people,
+        mirrored: false,
     };
     let size = (video.width, video.height);
     let looked_at: Vec<usize> = (0..video.frames.len()).step_by(options.stride).collect();

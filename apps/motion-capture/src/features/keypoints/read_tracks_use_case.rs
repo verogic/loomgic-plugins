@@ -79,6 +79,7 @@ pub fn read_tracks(
         device: settings.device,
         min_score: settings.min_score,
         most: settings.most_people,
+        mirrored: true,
     };
     let mut frames: Vec<(u64, Vec<Person>)> = Vec::with_capacity(video.frames.len());
     let mut seen: Vec<Vec<Seen>> = Vec::with_capacity(video.frames.len());
