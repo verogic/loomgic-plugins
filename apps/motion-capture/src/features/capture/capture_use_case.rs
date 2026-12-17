@@ -218,7 +218,7 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
                 let at = found.camera.position();
                 json!({
                     "offsetMs": found.offset_ms.round(),
-                    "motionAgreement": found.agreement,
+                    "agreement": found.agreement,
                     "seen": found.seen,
                     "focalPixels": found.camera.focal.round(),
                     "position": [at.x, at.y, at.z],

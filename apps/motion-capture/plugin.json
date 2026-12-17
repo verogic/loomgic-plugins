@@ -543,13 +543,13 @@
                     "unit": "ms"
                   }
                 },
-                "motionAgreement": {
-                  "title": "Motion agreement",
+                "agreement": {
+                  "title": "Agreement",
                   "type": [
                     "number",
                     "null"
                   ],
-                  "description": "How well the motion in this clip matched the first one at that offset (1 at best); null when the offset was given."
+                  "description": "How well this camera and the first one place the person at that offset: 1 when they agree perfectly, 0 at a miss of 8 cm; null when the offset was given."
                 },
                 "seen": {
                   "title": "Seen",
