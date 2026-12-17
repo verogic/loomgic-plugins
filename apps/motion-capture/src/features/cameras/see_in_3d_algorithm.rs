@@ -14,8 +14,8 @@ pub struct CameraFound {
     pub camera: Camera,
     /// The time in this clip of the moment at 0 ms in the main clip.
     pub offset_ms: f64,
-    /// How well the motion in this clip matched the main clip at that offset (1 at best), or
-    /// `None` when the offset was given.
+    /// How well this camera and the main one place the person at that offset (1 when they agree
+    /// perfectly, 0 at the largest miss allowed), or `None` when the offset was given.
     pub agreement: Option<f64>,
     /// The share of the main clip's pictures this camera saw the person in.
     pub seen: f64,
@@ -74,6 +74,99 @@ fn finer_offset(clips: &[Clip], cameras: [Camera; 2], offset_ms: f64, k: usize) 
         .map_or(offset_ms, |best| best.0)
 }
 
+/// The step of the scan of offsets by the views, in milliseconds.
+const SCAN_MS: f64 = 200.0;
+
+/// How many of the best offsets of the scan by the views are tried.
+const SCANNED: usize = 3;
+
+/// The offsets at which camera `k` and the main camera agree best, from a rough placing of the
+/// camera at each step of `SCAN_MS` over every offset where the clips share three seconds: the
+/// lowest points of the average miss, the best first. The motion of a person seen from the front
+/// and from the back can match badly, but the views still agree only where the clips line up.
+fn scanned_offsets(clips: &[Clip], lifts: &[Lifted], k: usize) -> Vec<f64> {
+    let (main, other) = (&clips[0], &clips[k]);
+    let (Some(&main_first), Some(&main_last), Some(&other_first), Some(&other_last)) = (
+        main.times_ms.first(),
+        main.times_ms.last(),
+        other.times_ms.first(),
+        other.times_ms.last(),
+    ) else {
+        return Vec::new();
+    };
+    let low = other_first as f64 - main_last as f64 + 3000.0;
+    let high = other_last as f64 - main_first as f64 - 3000.0;
+    let mut scan = Vec::new();
+    let mut offset = (low / SCAN_MS).ceil() * SCAN_MS;
+    while offset <= high {
+        let miss = guess_camera(clips, lifts, offset, k)
+            .map_or(UNPLACED, |(camera, main_camera)| {
+                disagreement(clips, [main_camera, camera], offset, k)
+            });
+        scan.push((offset, miss));
+        offset += SCAN_MS;
+    }
+    let mut lowest: Vec<(f64, f64)> = (0..scan.len())
+        .filter(|&i| {
+            scan[i].1 < UNPLACED
+                && (i == 0 || scan[i - 1].1 >= scan[i].1)
+                && (i + 1 == scan.len() || scan[i + 1].1 >= scan[i].1)
+        })
+        .map(|i| scan[i])
+        .collect();
+    lowest.sort_by(|x, y| x.1.total_cmp(&y.1));
+    lowest
+        .into_iter()
+        .take(SCANNED)
+        .map(|(offset, _)| offset)
+        .collect()
+}
+
+/// Camera `k` placed with the main camera alone at `offset_ms`: the offset made finer where the
+/// two placed cameras agree best, how badly they agree there (the average miss in metres) and that
+/// agreement as a score (1 when they agree perfectly, 0 at the largest miss allowed). `None` when
+/// the pair cannot be placed.
+fn paired(
+    clips: &[Clip],
+    lifts: &[Lifted],
+    offset_ms: f64,
+    k: usize,
+    height: f64,
+) -> Option<(f64, f64, f64)> {
+    let pair = [clips[0], clips[k]];
+    let pair_lifts = [lifts[0].clone(), lifts[k].clone()];
+    let offsets = [0.0, offset_ms];
+    let cameras = calibrate(
+        &pair,
+        &pair_lifts,
+        &offsets,
+        &views_at(&pair, &offsets),
+        height,
+    )
+    .ok()?;
+    if !plausible(&pair, &cameras) {
+        return None;
+    }
+    let cameras = [cameras[0], cameras[1]];
+    let finer = finer_offset(&pair, cameras, offset_ms, 1);
+    let miss = disagreement(&pair, cameras, finer, 1);
+    Some((finer, miss, 1.0 - miss / UNPLACED))
+}
+
+/// The least and the most focal length of a camera, against the larger side of its pictures:
+/// from a very wide lens (about 136° across) to a long one (about 14°).
+const FOCAL_RANGE: (f64, f64) = (0.2, 4.0);
+
+/// Whether every camera has a focal length a real lens can have: a placing that the person could
+/// not decide (a body that does not move, or a different person in each view) drifts to a focal
+/// far outside it.
+fn plausible(clips: &[Clip], cameras: &[Camera]) -> bool {
+    clips.iter().zip(cameras).all(|(clip, camera)| {
+        let side = f64::from(clip.size.0.max(clip.size.1));
+        (FOCAL_RANGE.0 * side..=FOCAL_RANGE.1 * side).contains(&camera.focal)
+    })
+}
+
 /// The keypoints every camera saw at each picture of the main clip, with the clips lined up.
 fn views_at(clips: &[Clip], offsets: &[f64]) -> Vec<Vec<Option<Points>>> {
     let main = &clips[0];
@@ -97,12 +190,13 @@ fn views_at(clips: &[Clip], offsets: &[f64]) -> Vec<Vec<Option<Points>>> {
         .collect()
 }
 
-/// The person of several clips in 3D: the clips lined up in time (from the motion, unless the
-/// offset is given), the cameras placed, and each keypoint of each picture of the main clip placed
-/// where the views agree.
+/// The person of several clips in 3D: the clips lined up in time (from the motion and the views,
+/// unless the offset is given), the cameras placed, and each keypoint of each picture of the main
+/// clip placed where the views agree.
 ///
-/// When the motion fits more than one offset, the one where the views agree best is kept. Once
-/// the cameras are placed, each offset found from the motion is made finer (to 8 ms) where the
+/// The offsets tried are the best few for the motion and the best few of a scan by the views. At
+/// each, the camera is placed with the main one alone, and the offset where the two agree best is
+/// kept. Once all the cameras are placed, each offset found is made finer (to 8 ms) where the
 /// views agree best, and the cameras are placed again.
 ///
 /// # Parameters
@@ -137,31 +231,35 @@ pub fn see_in_3d(
             agreements.push(None);
             continue;
         }
-        let candidates = clip_offsets(
+        let mut candidates: Vec<f64> = clip_offsets(
             (main.times_ms, &lifts[0].points),
             (clip.times_ms, &lifts[k].points),
-        );
+        )
+        .into_iter()
+        .map(|(offset, _)| offset)
+        .collect();
+        for offset in scanned_offsets(clips, &lifts, k) {
+            if candidates
+                .iter()
+                .all(|&known| (known - offset).abs() > SCAN_MS)
+            {
+                candidates.push(offset);
+            }
+        }
         let best = candidates
             .iter()
-            .filter_map(|&(offset, r)| {
-                let (camera, main_camera) = guess_camera(clips, &lifts, offset, k).ok()?;
-                Some((
-                    offset,
-                    r,
-                    disagreement(clips, [main_camera, camera], offset, k),
-                ))
-            })
-            .min_by(|x, y| x.2.total_cmp(&y.2))
-            .filter(|best| best.2 < UNPLACED)
+            .filter_map(|&offset| paired(clips, &lifts, offset, k, height))
+            .min_by(|x, y| x.1.total_cmp(&y.1))
+            .filter(|best| best.1 < UNPLACED)
             .ok_or_else(|| {
                 format!(
-                    "camera {} could not be lined up in time with camera 1 from the motion: give \
-                     its offset in offsetsMs",
+                    "camera {} could not be lined up in time with camera 1: give its offset in \
+                     offsetsMs",
                     k + 1
                 )
             })?;
         offsets.push(best.0);
-        agreements.push(Some(best.1));
+        agreements.push(Some(best.2));
     }
     let mut views = views_at(clips, &offsets);
     let mut cameras = calibrate(clips, &lifts, &offsets, &views, height)?;
@@ -173,6 +271,13 @@ pub fn see_in_3d(
         }
         views = views_at(clips, &offsets);
         cameras = calibrate(clips, &lifts, &offsets, &views, height)?;
+    }
+    if !plausible(clips, &cameras) {
+        return Err(
+            "the cameras could not be placed from the person: the person must move, \
+                    with the whole body in view, and be the first person followed in every video"
+                .to_owned(),
+        );
     }
     let (mut asked, mut found) = (0usize, 0usize);
     let points = views
