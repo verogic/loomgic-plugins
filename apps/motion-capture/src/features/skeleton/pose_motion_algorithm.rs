@@ -8,7 +8,7 @@ use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
 use super::points_model::{point as p, POINTS};
 use super::self_collision_algorithm::SelfCollision;
-use super::skeleton_model::{body, hand_landmark, skeleton, FINGERS};
+use super::skeleton_model::{body, hand_landmark, skeleton, JointSpec, FINGERS};
 
 /// The direction of a bone in one picture and the direction its twist is measured by, in the
 /// world (Y up).
@@ -109,7 +109,13 @@ pub fn pose_motion(
         global.push(rotations);
         local.push(locals);
     }
-    let root = root_path(&world, height);
+    // The skeleton's bones keep table lengths, which differ from the lengths measured in the
+    // video: the floor and the planted foot come from the skeleton's own feet.
+    let feet: Vec<[Option<Vec3>; POINTS]> = global
+        .iter()
+        .map(|rotations| skeleton_feet(&joints, rotations, height))
+        .collect();
+    let root = root_path(&feet, height);
     Motion {
         person,
         joints,
@@ -313,6 +319,33 @@ fn hand_aim(hand: Option<&HandShape>, fore: Option<Vec3>) -> Aim {
             secondary: None,
         },
     }
+}
+
+/// The places of the skeleton's feet relative to its hips, turned by `rotations` (each joint's
+/// turn from the rest pose), as keypoints: the ankles, the heels and the toes.
+fn skeleton_feet(joints: &[JointSpec], rotations: &[Quat], height: f64) -> [Option<Vec3>; POINTS] {
+    let mut places = vec![Vec3::default(); joints.len()];
+    for (at, joint) in joints.iter().enumerate() {
+        if let Some(parent) = joint.parent {
+            let bone = (joint.rest - joints[parent].rest) * height;
+            places[at] = places[parent] + rotations[parent].rotate(bone);
+        }
+    }
+    let mut out = [None; POINTS];
+    // The heel is under the ankle and a little behind it; the toes end past the toe joint.
+    let heel = Vec3::new(0.0, -0.039, -0.035) * height;
+    let tip = Vec3::new(0.0, 0.0, 0.05) * height;
+    for (foot, toe, ankle, heel_at, big, small) in [
+        (16, 17, p::LEFT_ANKLE, p::LEFT_HEEL, p::LEFT_BIG_TOE, p::LEFT_SMALL_TOE),
+        (20, 21, p::RIGHT_ANKLE, p::RIGHT_HEEL, p::RIGHT_BIG_TOE, p::RIGHT_SMALL_TOE),
+    ] {
+        out[ankle] = Some(places[foot]);
+        out[heel_at] = Some(places[foot] + rotations[foot].rotate(heel));
+        let end = places[toe] + rotations[toe].rotate(tip);
+        out[big] = Some(end);
+        out[small] = Some(end);
+    }
+    out
 }
 
 /// The path of the hips: their height keeps the lowest foot point on the floor, and their place
