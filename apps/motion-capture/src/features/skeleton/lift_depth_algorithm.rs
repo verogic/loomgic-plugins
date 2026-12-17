@@ -3,7 +3,7 @@ use crate::shared::smoothing::{fill_gaps, window};
 
 use super::balance_algorithm::off_balance;
 use super::bone_lengths_algorithm::measure_bone_lengths;
-use super::camera_tilt_algorithm::camera_up;
+use super::camera_tilt_algorithm::{camera_up, floor_slope};
 
 use super::points_model::{point as p, Points, POINTS, SEEN};
 
@@ -82,6 +82,9 @@ const MAP: f64 = 4.0;
 /// How much a pose whose centre of mass lies beyond the feet costs, for each tenth of a metre
 /// (up to three tenths, so that a jump is not forced down).
 const BALANCE: f64 = 2.0;
+/// How much a leg bone that reaches straight along the line of sight costs, against one that
+/// lies in the plane facing the camera.
+const LEAN: f64 = 1.5;
 /// The places in [`LIMBS`] of the left thigh, the left shin, the right thigh and the right shin,
 /// which are chosen together so that the body keeps its balance.
 const LEGS: [usize; 4] = [6, 7, 8, 9];
@@ -139,8 +142,10 @@ struct Torso {
 /// - `frames`: the cleaned keypoints, one entry per picture, in pixels.
 /// - `height`: the height of the person in metres.
 /// - `nearness`: when a depth map was read, how near each keypoint is to the camera in each
-///   picture (larger is nearer, in shares of the person's spread). A depth that the map
-///   contradicts costs more in the choice, so the map decides where the rules only guess.
+///   picture (larger is nearer, in shares of the person's spread). An arm, head or foot depth
+///   that the map contradicts costs more in the choice, so the map decides where the rules only
+///   guess. The torso and the legs do not use it: the floor and the balance decide them better,
+///   and the map's reading of the feet near the floor would tip the floor.
 ///
 /// # Returns
 ///
@@ -179,7 +184,7 @@ pub fn lift_depth(
         })
         .collect();
     let scale = estimate_scale(frames, &checks);
-    let torsos = solve_torso(frames, &scale, height, torso_lengths, nearness);
+    let torsos = solve_torso(frames, &scale, height, torso_lengths);
     let mut points: Vec<[Option<Vec3>; POINTS]> = frames
         .iter()
         .zip(&scale)
@@ -187,8 +192,22 @@ pub fn lift_depth(
         .map(|((frame, &s), torso)| torso_points(frame, s, torso_lengths, torso.1))
         .collect();
     let frames_torso: Vec<Torso> = torsos.iter().map(|(torso, _)| *torso).collect();
-    // The phone may point up or down: the floor is judged against the spine of standing pictures.
-    let up = camera_up(frames, &points);
+    // The phone may point up or down. A first choice of the legs, against the spine of standing
+    // pictures, shows the slope of the floor between the feet of wide stances; the legs are then
+    // chosen again against that floor.
+    let mut up = camera_up(frames, &points);
+    let mut first = points.clone();
+    solve_legs(
+        frames,
+        &scale,
+        (height, up),
+        &lengths,
+        &frames_torso,
+        &mut first,
+    );
+    if let Some(slope) = floor_slope(&first, height) {
+        up = Vec3::new(0.0, -1.0, slope).normalized().unwrap_or(up);
+    }
     for (at, limb) in LIMBS.iter().enumerate() {
         if at == LEGS[0] {
             solve_legs(
@@ -196,7 +215,6 @@ pub fn lift_depth(
                 &scale,
                 (height, up),
                 &lengths,
-                nearness,
                 &frames_torso,
                 &mut points,
             );
@@ -243,27 +261,26 @@ fn seen_length(frame: &Points, a: usize, b: usize, least: f64) -> Option<f64> {
         .then(|| ((pa.x - pb.x).powi(2) + (pa.y - pb.y).powi(2)).sqrt())
 }
 
-/// The pixels per metre of each picture: the smallest that lets every bone of `checks` (from, to,
-/// length in metres) fit its length, then the largest over a third of a second around it, then the
-/// mean over half a second (people do not come closer to the camera in a jump).
+/// The pixels per metre of each picture: the second largest of the pixels per metre that the
+/// bones of `checks` (from, to, length in metres) give, so that one bone whose length is a little
+/// short does not make every other bone look turned towards the camera; then the median over half
+/// a second (people do not come closer to the camera in a jump).
 fn estimate_scale(frames: &[Points], checks: &[(usize, usize, f64)]) -> Vec<f64> {
     let raw: Vec<Option<f64>> = frames
         .iter()
         .map(|frame| {
-            checks
+            let mut values: Vec<f64> = checks
                 .iter()
                 .filter_map(|&(a, b, length)| seen_length(frame, a, b, 0.5).map(|d| d / length))
-                .fold(None, |best: Option<f64>, value| {
-                    Some(best.map_or(value, |b| b.max(value)))
-                })
+                .collect();
+            values.sort_by(|x, y| y.total_cmp(x));
+            values.get(1).or(values.first()).copied()
         })
         .collect();
-    let filled = fill_gaps(&raw);
-    let widest = window(&filled, 3, |values| {
-        values.iter().copied().fold(f64::MIN, f64::max)
-    });
-    window(&widest, 7, |values| {
-        values.iter().sum::<f64>() / values.len() as f64
+    window(&fill_gaps(&raw), 7, |values| {
+        let mut sorted = values.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        sorted[sorted.len() / 2]
     })
 }
 
@@ -290,7 +307,6 @@ fn solve_torso(
     scale: &[f64],
     height: f64,
     lengths: [f64; 3],
-    nearness: Option<&[[Option<f64>; POINTS]]>,
 ) -> Vec<(Torso, [f64; 3])> {
     const SIGNS: [f64; 2] = [1.0, -1.0];
     let states: Vec<[f64; 3]> = SIGNS
@@ -324,17 +340,10 @@ fn solve_torso(
         .iter()
         .zip(scale)
         .zip(&candidates)
-        .enumerate()
-        .map(|(t, ((frame, &s), options))| {
-            let near = nearness.and_then(|all| all.get(t));
+        .map(|((frame, &s), options)| {
             options
                 .iter()
-                .map(|bones| {
-                    torso_cost(frame, s, height, bones)
-                        + map_cost(near, p::RIGHT_HIP, p::LEFT_HIP, bones[0])
-                        + map_cost(near, p::RIGHT_SHOULDER, p::LEFT_SHOULDER, bones[1])
-                        + map_cost(near, p::MID_HIP, p::NECK, bones[2])
-                })
+                .map(|bones| torso_cost(frame, s, height, bones))
                 .collect()
         })
         .collect();
@@ -499,14 +508,13 @@ fn solve_limb(
 }
 
 /// Chooses the depth signs of both legs together (sixteen ways in each picture) for the whole
-/// video, so that besides the rules, the depth map and smooth motion, the centre of mass stays
+/// video, so that besides the rules and smooth motion, the centre of mass stays
 /// over the feet; then places the knees and the ankles.
 fn solve_legs(
     frames: &[Points],
     scale: &[f64],
     (height, up): (f64, Vec3),
     lengths: &[f64],
-    nearness: Option<&[[Option<f64>; POINTS]]>,
     torsos: &[Torso],
     points: &mut [[Option<Vec3>; POINTS]],
 ) {
@@ -534,9 +542,13 @@ fn solve_legs(
         }
         at
     };
+    // Along the line of sight, level with the floor.
+    let sight = Vec3::new(0.0, 0.0, 1.0)
+        .without(up)
+        .normalized()
+        .unwrap_or(Vec3::new(0.0, 0.0, 1.0));
     let unary: Vec<Vec<f64>> = (0..frames.len())
         .map(|t| {
-            let near = nearness.and_then(|all| all.get(t));
             (0..16)
                 .map(|state| {
                     let at = placed(t, state);
@@ -547,8 +559,7 @@ fn solve_legs(
                             let bone = &LIMBS[leg];
                             let dir = candidates[t][k][sign_of(state, k)];
                             let weight = frames[t][bone.child].score.clamp(0.1, 1.0);
-                            (rule_cost(bone, dir, &torsos[t], &at, height)
-                                + map_cost(near, bone.parent, bone.child, dir))
+                            (rule_cost(bone, dir, &torsos[t], &at, height) + lean_cost(dir, sight))
                                 * weight
                         })
                         .sum();
@@ -575,6 +586,15 @@ fn solve_legs(
         .map(|(t, &state)| placed(t, state))
         .collect();
     points.copy_from_slice(&chosen);
+}
+
+/// What a leg bone costs for reaching along the line of sight, level with the floor (`sight`):
+/// of two depths that the picture allows, the one that keeps the bone nearer to the plane that
+/// faces the camera costs less, so a leg that looks straight up and down stands straight up and
+/// down, and the legs of a person standing still do not open like scissors in depth.
+fn lean_cost(dir: Vec3, sight: Vec3) -> f64 {
+    dir.normalized()
+        .map_or(0.0, |unit| LEAN * unit.dot(sight).abs())
 }
 
 /// What a limb direction costs under the rule of its bone, in the torso frame of its picture.
