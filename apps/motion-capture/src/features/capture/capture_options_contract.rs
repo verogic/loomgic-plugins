@@ -32,4 +32,7 @@ pub struct CaptureOptions {
     pub enhanced_from_ms: u64,
     /// Whether a depth map of each picture helps choose which way each bone points.
     pub depth_map: bool,
+    /// For cameras 2, 3 and 4, the time in their video of the moment at 0 ms in the first
+    /// camera's video, when it is known (`None`: found from the motion).
+    pub camera_offsets_ms: [Option<f64>; 3],
 }

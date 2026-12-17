@@ -1,6 +1,6 @@
 # motion-capture
 
-Turns a person in an ordinary video into a **3D animation**. One camera is enough. It gives a skeleton as a GLB and a BVH file, or animates a rigged model of your own. A loomgic plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
+Turns a person in an ordinary video into a **3D animation**. One camera is enough, and two to four still cameras that film at the same time are more exact. It gives a skeleton as a GLB and a BVH file, or animates a rigged model of your own. A loomgic plugin written in Rust: one program, nothing to install. The models are downloaded once, the first time.
 
 It reads **bodies, never faces or names**. Only the person seen longest is animated; `person` is a number for this run, never an identity.
 
@@ -12,6 +12,18 @@ It reads **bodies, never faces or names**. Only the person seen longest is anima
 4. **Rotations.** The 3D points turn the joints of a Mixamo-style skeleton (22 joints, 62 with the fingers). The secondary direction of each bone comes from the body: the knee bends in the plane of the leg, the elbow in the plane of the arm, the head faces the nose. A hand read pointing more than 100° away from its forearm is left out (the hand model read something else), a hand missed for up to 0.4 s is drawn between the pictures around it, and the hand landmarks are smoothed the same way. Before that, an arm that goes into the torso, or a leg into the other leg, is moved in front of it or behind it, along the depth only, so the pose still matches the picture. Then each joint's turn against its parent is kept within the body's range of motion (clinical tables, a little wider): the knees and the elbows are hinges that bend one way only, and no joint twists too far.
 5. **Floor.** The lowest foot is put on the floor, and the hips move so that the foot that carries the weight stays still. Both come from the feet of the animated skeleton itself, whose bones keep table lengths, so its feet never go into the floor. Your own model has other proportions: in each picture its body is raised or lowered until its lowest foot node is as high as in its rest pose.
 6. **Files.** `animation` is a GLB with a simple body of boxes and one animation. `bvh` is the same motion for animation tools (centimetres, Y up, ZXY rotations). With `model3d`, `model` is your model with the motion as its animation.
+
+## Several cameras
+
+Give the same moments filmed by other still cameras as `camera2`, `camera3` and `camera4` (each decoded like `media`). The first camera (`media`) sets the frame, the pictures and the time of the result. Each keypoint that two cameras or more see is placed where their views agree, so its depth is measured instead of chosen. A keypoint that only one camera sees keeps the direction the lift from the first camera gave it.
+
+1. **Time.** Each clip is read like the first one. The clips can start at different moments: the speed at which the arm and leg bones turn (from the lift of each clip, with the depth folded to the near side so that a wrong choice of depth does not matter) is the same in every view, and the clips are lined up where it agrees best. A motion that repeats fits more than one offset, so up to four are tried, and the one where the two views agree best in 3D is kept. Once the cameras are placed, the offset is made finer (to 8 ms) where the views agree best. `offsetsMs` gives the offsets when they are known.
+2. **Cameras.** No chart is filmed: the person is the chart. The lift of each clip alone gives the torso in metres in the frame of its camera, and the turn that carries one torso onto the other, over the moments where both lifts agree (random trials), is the first guess of where each camera stands. Then the cameras (where they stand, which way they point, the focal length) and the points are moved together to where the views miss least, a bundle adjustment (Levenberg-Marquardt, the points solved out by the Schur complement). Views that miss by much count less, and a view that swapped the left and right keypoints is read swapped back. The size of the world is set last, from the long bones of the limbs and `height`.
+3. **Points.** In each picture each keypoint is placed from the views that see it (the direct linear method, then the least miss in pixels). A view that misses by more than 8 cm is left out when two others remain, and two views that disagree place nothing. Each left and right pair is read as it is or swapped in each view, whichever the views agree on best.
+
+`cameras` gives each camera as found (its offset, how well the motion matched, the share of pictures it saw the person in, its focal length and where it stands), and `placedFromViews` the share of the keypoints that several cameras placed. On made-up cameras with keypoints a pixel off, the cameras are found within 0.02° and the body within 6 mm (the median, from the middle of the hips).
+
+The cameras must stay still. Stand them well apart (60 to 90° around the person is best), each seeing the whole body, and film a few seconds in which both see the person. Each camera adds the time of one more clip.
 
 ## Animating your model
 
@@ -31,8 +43,8 @@ The model may stand in a T-pose or an A-pose and face any way about the vertical
 
 ## Limits
 
-- **A camera that pans or zooms** is not taken out. The body moves right, but its path over the floor follows the camera.
-- **Depth can flip** for a bone that points straight at the camera, where its length says little. The rules, the joint ranges and the smoothing catch most of these, not all. A joint brought back within its range can move a little away from the picture.
+- **A camera that pans or zooms** is not taken out. With several cameras, every camera must stay still. The body moves right, but its path over the floor follows the camera.
+- **Depth can flip** for a bone that points straight at the camera, where its length says little (unless another camera sees it). The rules, the joint ranges and the smoothing catch most of these, not all. A joint brought back within its range can move a little away from the picture.
 - **A joint hidden for long** (behind the body) is held where it was last seen.
 - **Fingers** need the hands large in the picture. Far away, use the clearer flow or `body-feet`.
 - **One person** is animated: the one seen longest.

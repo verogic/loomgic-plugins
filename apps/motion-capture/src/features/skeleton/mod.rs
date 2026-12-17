@@ -5,6 +5,7 @@ mod balance_algorithm;
 mod bone_lengths_algorithm;
 mod camera_tilt_algorithm;
 mod hand_track_algorithm;
+mod join_views_algorithm;
 mod joint_limits_policy;
 mod lift_depth_algorithm;
 mod motion_contract;
@@ -13,7 +14,8 @@ mod pose_motion_algorithm;
 mod self_collision_algorithm;
 mod skeleton_model;
 
-pub use lift_depth_algorithm::lift_depth;
+pub use join_views_algorithm::join_views;
+pub use lift_depth_algorithm::{lift_depth, Lifted};
 pub use motion_contract::Motion;
 pub use points_model::{point, Point2, Points, POINTS, SEEN};
 pub use pose_motion_algorithm::{pose_motion, HandShape};

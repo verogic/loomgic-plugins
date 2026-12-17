@@ -9,7 +9,9 @@ use super::capture_options_contract::{CaptureOptions, Detail};
 /// `body-feet`), `quality` (`small` or `medium`, default `medium`), `device` (`auto`, `cpu`, `gpu`
 /// or `gpu:N`), `height` (0.5 to 2.5 m, default 1.7), `minPersonScore` (default 0.5),
 /// `maxPeople` (default 4), `model3d` (a stored `.glb` file), `boneMapping` (an object),
-/// `enhancedFromMs` (default 0) and `depthMap` (default true).
+/// `enhancedFromMs` (default 0), `depthMap` (default true) and `offsetsMs` (for cameras 2, 3 and
+/// 4, the time in their video of the moment at 0 ms in the first video: up to three numbers or
+/// nulls, a null or a missing entry found from the motion).
 ///
 /// # Errors
 ///
@@ -80,6 +82,31 @@ pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
             ))
         }
     };
+    let mut camera_offsets_ms = [None; 3];
+    match params.get("offsetsMs") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(entries)) if entries.len() <= 3 => {
+            for (slot, entry) in camera_offsets_ms.iter_mut().zip(entries) {
+                *slot = match entry {
+                    Value::Null => None,
+                    Value::Number(n) => n.as_f64().filter(|ms| ms.abs() <= 3_600_000.0),
+                    _ => None,
+                };
+                if slot.is_none() && !entry.is_null() {
+                    return Err(Failure::status(
+                        400,
+                        "offsetsMs must hold numbers of milliseconds (within an hour) or nulls",
+                    ));
+                }
+            }
+        }
+        Some(_) => {
+            return Err(Failure::status(
+                400,
+                "offsetsMs must be a list of up to three offsets, for cameras 2, 3 and 4",
+            ))
+        }
+    }
     Ok(CaptureOptions {
         detail,
         model,
@@ -91,6 +118,7 @@ pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
         bone_mapping,
         enhanced_from_ms: whole_number(params, "enhancedFromMs", 0, 0, 86_400_000)? as u64,
         depth_map: flag(params, "depthMap", true)?,
+        camera_offsets_ms,
     })
 }
 
@@ -119,12 +147,16 @@ mod tests {
         .unwrap();
         assert_eq!(options.model.name, "rtmpose-small");
         assert_eq!(options.model_3d.unwrap().to_string_lossy(), "C:/m.glb");
+        let options = read_capture_options(&json!({ "offsetsMs": [null, -1500] })).unwrap();
+        assert_eq!(options.camera_offsets_ms, [None, Some(-1500.0), None]);
         for wrong in [
             json!({ "detail": "face" }),
             json!({ "quality": "large" }),
             json!({ "height": 4 }),
             json!({ "model3d": 3 }),
             json!({ "boneMapping": { "Hips": 1 } }),
+            json!({ "offsetsMs": [1, 2, 3, 4] }),
+            json!({ "offsetsMs": ["soon"] }),
         ] {
             let failure = read_capture_options(&wrong).unwrap_err();
             assert_eq!(failure.code, Some(json!(400)), "{wrong}");
