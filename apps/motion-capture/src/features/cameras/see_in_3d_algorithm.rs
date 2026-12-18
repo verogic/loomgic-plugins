@@ -5,7 +5,7 @@ use super::calibrate_cameras_algorithm::{calibrate, guess_camera, Clip};
 use super::camera_model::Camera;
 use super::resample_track_algorithm::points_at;
 use super::sync_clips_algorithm::clip_offsets;
-use super::triangulate_algorithm::triangulate;
+use super::triangulate_algorithm::{triangulate, triangulate_body, LIMBS};
 
 /// What was found about one camera.
 #[derive(Debug, Clone, Copy)]
@@ -25,11 +25,12 @@ pub struct CameraFound {
 #[derive(Debug, Clone)]
 pub struct SeenIn3d {
     /// For each picture of the main clip, each keypoint placed where the views agree (metres, in
-    /// the frame of the first camera); `None` where fewer than two views saw it or they disagree.
+    /// the frame of the first camera), an arm or leg point at its bone's length from its parent;
+    /// `None` where the views could not place it.
     pub points: Vec<[Option<Vec3>; POINTS]>,
     /// The cameras, the main one first.
     pub cameras: Vec<CameraFound>,
-    /// The share of keypoints seen by the main camera that were placed from two views or more.
+    /// The share of keypoints seen by the main camera that were placed from the views.
     pub placed: f64,
 }
 
@@ -167,6 +168,72 @@ fn plausible(clips: &[Clip], cameras: &[Camera]) -> bool {
     })
 }
 
+/// The length of each bone of [`LIMBS`]: the median over the pictures where the views place both
+/// its ends, the same on the left and the right (the mean of the two sides), so that the few
+/// pictures where two close views misplace a point along their line of sight do not count.
+fn limb_lengths(cameras: &[Camera], views: &[Vec<Option<Points>>]) -> [f64; LIMBS.len()] {
+    let mut measured: Vec<Vec<f64>> = vec![Vec::new(); LIMBS.len()];
+    for view in views {
+        let placed = triangulate(cameras, view);
+        for (bone, &(parent, child)) in LIMBS.iter().enumerate() {
+            if let (Some(a), Some(b)) = (placed[parent], placed[child]) {
+                measured[bone].push((a.at - b.at).length());
+            }
+        }
+    }
+    let medians: Vec<Option<f64>> = measured
+        .into_iter()
+        .map(|mut all| {
+            all.sort_by(f64::total_cmp);
+            all.get(all.len() / 2).copied()
+        })
+        .collect();
+    // The bones come in left and right pairs, side by side.
+    std::array::from_fn(|bone| {
+        let pair = [medians[bone & !1], medians[bone | 1]];
+        let known: Vec<f64> = pair.into_iter().flatten().collect();
+        if known.is_empty() {
+            f64::INFINITY
+        } else {
+            known.iter().sum::<f64>() / known.len() as f64
+        }
+    })
+}
+
+/// The lift of each camera's own view at each picture of the main clip, with the clips lined up:
+/// the picture of that clip nearest in time, when one lies within 80 ms.
+fn shapes_at(
+    clips: &[Clip],
+    lifts: &[Lifted],
+    offsets: &[f64],
+) -> Vec<Vec<Option<[Option<Vec3>; POINTS]>>> {
+    clips[0]
+        .times_ms
+        .iter()
+        .map(|&t| {
+            clips
+                .iter()
+                .zip(lifts)
+                .zip(offsets)
+                .map(|((clip, lift), offset)| {
+                    let at = t as f64 + offset;
+                    let after = clip.times_ms.partition_point(|&s| (s as f64) < at);
+                    [after.wrapping_sub(1), after]
+                        .into_iter()
+                        .filter(|&i| i < clip.times_ms.len())
+                        .min_by(|&i, &j| {
+                            (clip.times_ms[i] as f64 - at)
+                                .abs()
+                                .total_cmp(&(clip.times_ms[j] as f64 - at).abs())
+                        })
+                        .filter(|&i| (clip.times_ms[i] as f64 - at).abs() <= 80.0)
+                        .map(|i| lift.points[i])
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// The keypoints every camera saw at each picture of the main clip, with the clips lined up.
 fn views_at(clips: &[Clip], offsets: &[f64]) -> Vec<Vec<Option<Points>>> {
     let main = &clips[0];
@@ -192,7 +259,7 @@ fn views_at(clips: &[Clip], offsets: &[f64]) -> Vec<Vec<Option<Points>>> {
 
 /// The person of several clips in 3D: the clips lined up in time (from the motion and the views,
 /// unless the offset is given), the cameras placed, and each keypoint of each picture of the main
-/// clip placed where the views agree.
+/// clip placed where the views agree, with the arms and the legs held to their bones' lengths.
 ///
 /// The offsets tried are the best few for the motion and the best few of a scan by the views. At
 /// each, the camera is placed with the main one alone, and the offset where the two agree best is
@@ -279,11 +346,16 @@ pub fn see_in_3d(
                 .to_owned(),
         );
     }
+    let lengths = limb_lengths(&cameras, &views);
     let (mut asked, mut found) = (0usize, 0usize);
+    let shapes = shapes_at(clips, &lifts, &offsets);
+    let mut previous = [None; POINTS];
     let points = views
         .iter()
-        .map(|view| {
-            let placed = triangulate(&cameras, view);
+        .zip(&shapes)
+        .map(|(view, shape)| {
+            let placed = triangulate_body(&cameras, view, shape, &lengths, &previous);
+            previous = std::array::from_fn(|j| placed[j].map(|point| point.at));
             let main_view = view[0].as_ref();
             std::array::from_fn(|j| {
                 if main_view.is_some_and(|points| points[j].score >= SEEN) {
