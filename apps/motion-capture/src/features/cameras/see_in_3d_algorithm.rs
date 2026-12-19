@@ -14,7 +14,8 @@ pub struct CameraFound {
     pub camera: Camera,
     /// The time in this clip of the moment at 0 ms in the main clip.
     pub offset_ms: f64,
-    /// How well this camera and the main one place the person at that offset (1 when they agree
+    /// How well this camera and the one it was lined up with (the main one, or another that
+    /// agrees better) place the person at that offset (1 when they agree
     /// perfectly, 0 at the largest miss allowed), or `None` when the offset was given.
     pub agreement: Option<f64>,
     /// The share of the main clip's pictures this camera saw the person in.
@@ -64,15 +65,36 @@ fn disagreement(clips: &[Clip], cameras: [Camera; 2], offset_ms: f64, k: usize) 
     }
 }
 
-/// The offset near `offset_ms` (within a tenth of a second) at which camera `k` and the main
-/// camera agree best: the motion lines the clips up to a picture or two, the views to a few
-/// milliseconds.
+/// The longest step and the shortest step of the search for a finer offset, in milliseconds.
+const STEPS_MS: (f64, f64) = (32.0, 4.0);
+
+/// How many times the cameras are placed again at a finer offset, at most.
+const ROUNDS: usize = 4;
+
+/// The offset at which camera `k` and the main camera agree best with the cameras as placed, from
+/// `offset_ms`: it moves by 32 ms while they agree better, then by 16, 8 and 4 ms. It follows the
+/// agreement as far as it goes, so a start half a scan step away still reaches the best moment.
 fn finer_offset(clips: &[Clip], cameras: [Camera; 2], offset_ms: f64, k: usize) -> f64 {
-    (-12..=12)
-        .map(|step| offset_ms + f64::from(step) * 8.0)
-        .map(|offset| (offset, disagreement(clips, cameras, offset, k)))
-        .min_by(|x, y| x.1.total_cmp(&y.1))
-        .map_or(offset_ms, |best| best.0)
+    let miss = |offset: f64| disagreement(clips, cameras, offset, k);
+    let mut best = (offset_ms, miss(offset_ms));
+    let mut step = STEPS_MS.0;
+    // A bound on the moves, so that a flat agreement cannot walk without end.
+    let mut moves = 0;
+    while step >= STEPS_MS.1 && moves < 100 {
+        let better = [best.0 - step, best.0 + step]
+            .map(|offset| (offset, miss(offset)))
+            .into_iter()
+            .min_by(|x, y| x.1.total_cmp(&y.1))
+            .filter(|tried| tried.1 < best.1);
+        match better {
+            Some(tried) => {
+                best = tried;
+                moves += 1;
+            }
+            None => step /= 2.0,
+        }
+    }
+    best.0
 }
 
 /// The step of the scan of offsets by the views, in milliseconds.
@@ -123,7 +145,11 @@ fn scanned_offsets(clips: &[Clip], lifts: &[Lifted], k: usize) -> Vec<f64> {
         .collect()
 }
 
-/// Camera `k` placed with the main camera alone at `offset_ms`: the offset made finer where the
+/// A pair of cameras lined up: the offset in milliseconds, how badly the two agree there (the
+/// average miss in metres) and that agreement as a score (1 at best, 0 at the largest miss).
+type Pair = (f64, f64, f64);
+
+/// Camera `k` placed with the main camera alone from `offset_ms`: the offset moved to where the
 /// two placed cameras agree best, how badly they agree there (the average miss in metres) and that
 /// agreement as a score (1 when they agree perfectly, 0 at the largest miss allowed). `None` when
 /// the pair cannot be placed.
@@ -136,22 +162,72 @@ fn paired(
 ) -> Option<(f64, f64, f64)> {
     let pair = [clips[0], clips[k]];
     let pair_lifts = [lifts[0].clone(), lifts[k].clone()];
-    let offsets = [0.0, offset_ms];
-    let cameras = calibrate(
-        &pair,
-        &pair_lifts,
-        &offsets,
-        &views_at(&pair, &offsets),
-        height,
-    )
-    .ok()?;
-    if !plausible(&pair, &cameras) {
-        return None;
+    let mut offset = offset_ms;
+    let mut best: Option<(f64, f64)> = None;
+    // The cameras placed at a wrong offset pull the best agreement towards that offset: place
+    // them again at each finer offset while the two agree better, and keep the best round.
+    for _ in 0..ROUNDS {
+        let offsets = [0.0, offset];
+        // A round that cannot place the pair ends the search: the best round before it stays.
+        let Some(cameras) = calibrate(
+            &pair,
+            &pair_lifts,
+            &offsets,
+            &views_at(&pair, &offsets),
+            height,
+        )
+        .ok()
+        .filter(|cameras| plausible(&pair, cameras)) else {
+            break;
+        };
+        let cameras = [cameras[0], cameras[1]];
+        let finer = finer_offset(&pair, cameras, offset, 1);
+        let miss = disagreement(&pair, cameras, finer, 1);
+        if best.is_some_and(|(_, least)| miss >= least) {
+            break;
+        }
+        best = Some((finer, miss));
+        let moved = (finer - offset).abs();
+        offset = finer;
+        if moved < STEPS_MS.0 {
+            break;
+        }
     }
-    let cameras = [cameras[0], cameras[1]];
-    let finer = finer_offset(&pair, cameras, offset_ms, 1);
-    let miss = disagreement(&pair, cameras, finer, 1);
-    Some((finer, miss, 1.0 - miss / UNPLACED))
+    best.map(|(finer, miss)| (finer, miss, 1.0 - miss / UNPLACED))
+}
+
+/// Camera `k` lined up in time with camera `a`: the best few offsets for the motion and the best
+/// few of a scan by the views, each tried with the two cameras placed alone. Gives the best one
+/// as [`paired`] does, the offset being the time in clip `k` of the moment at 0 ms in clip `a`;
+/// `None` when the pair cannot be placed at any of them.
+fn lined_up(
+    clips: &[Clip],
+    lifts: &[Lifted],
+    a: usize,
+    k: usize,
+    height: f64,
+) -> Option<(f64, f64, f64)> {
+    let pair = [clips[a], clips[k]];
+    let pair_lifts = [lifts[a].clone(), lifts[k].clone()];
+    let mut candidates: Vec<f64> = clip_offsets(
+        (pair[0].times_ms, &pair_lifts[0].points),
+        (pair[1].times_ms, &pair_lifts[1].points),
+    )
+    .into_iter()
+    .map(|(offset, _)| offset)
+    .collect();
+    for offset in scanned_offsets(&pair, &pair_lifts, 1) {
+        if candidates
+            .iter()
+            .all(|&known| (known - offset).abs() > SCAN_MS)
+        {
+            candidates.push(offset);
+        }
+    }
+    candidates
+        .iter()
+        .filter_map(|&offset| paired(&pair, &pair_lifts, offset, 1, height))
+        .min_by(|x, y| x.1.total_cmp(&y.1))
 }
 
 /// The least and the most focal length of a camera, against the larger side of its pictures:
@@ -261,10 +337,13 @@ fn views_at(clips: &[Clip], offsets: &[f64]) -> Vec<Vec<Option<Points>>> {
 /// unless the offset is given), the cameras placed, and each keypoint of each picture of the main
 /// clip placed where the views agree, with the arms and the legs held to their bones' lengths.
 ///
-/// The offsets tried are the best few for the motion and the best few of a scan by the views. At
-/// each, the camera is placed with the main one alone, and the offset where the two agree best is
-/// kept. Once all the cameras are placed, each offset found is made finer (to 8 ms) where the
-/// views agree best, and the cameras are placed again.
+/// Each camera is lined up against every camera that already is (the main one first), and the
+/// pair that agrees best is taken. The offsets tried for a pair are the best few for the motion
+/// and the best few of a scan by the views. At each, the two cameras are placed alone, the
+/// offset follows the agreement of the two
+/// (to 4 ms), and the pair is placed again there while they agree better. Once all the cameras are
+/// placed, each offset found is made finer where the views agree best, and the cameras are placed
+/// again.
 ///
 /// # Parameters
 ///
@@ -285,49 +364,43 @@ pub fn see_in_3d(
     given_ms: &[Option<f64>],
     height: f64,
 ) -> Result<SeenIn3d, String> {
-    let main = &clips[0];
     let lifts: Vec<Lifted> = clips
         .iter()
         .map(|clip| lift_depth(clip.frames, height, None))
         .collect();
-    let mut offsets = vec![0.0];
-    let mut agreements = vec![None];
-    for (k, clip) in clips.iter().enumerate().skip(1) {
-        if let Some(offset) = given_ms.get(k - 1).copied().flatten() {
-            offsets.push(offset);
-            agreements.push(None);
-            continue;
-        }
-        let mut candidates: Vec<f64> = clip_offsets(
-            (main.times_ms, &lifts[0].points),
-            (clip.times_ms, &lifts[k].points),
-        )
-        .into_iter()
-        .map(|(offset, _)| offset)
-        .collect();
-        for offset in scanned_offsets(clips, &lifts, k) {
-            if candidates
-                .iter()
-                .all(|&known| (known - offset).abs() > SCAN_MS)
-            {
-                candidates.push(offset);
+    let mut lined: Vec<Option<f64>> = vec![None; clips.len()];
+    let mut agreements = vec![None; clips.len()];
+    lined[0] = Some(0.0);
+    for (k, offset) in lined.iter_mut().enumerate().skip(1) {
+        *offset = given_ms.get(k - 1).copied().flatten();
+    }
+    // A camera may share little with the main one and much with another: each camera is lined
+    // up against every camera that already is, and the pair that agrees best is taken first.
+    let mut tried: Vec<Vec<Option<Option<Pair>>>> = vec![vec![None; clips.len()]; clips.len()];
+    while let Some(waiting) = lined.iter().position(Option::is_none) {
+        let mut best: Option<(usize, usize, Pair)> = None;
+        for k in (0..clips.len()).filter(|&k| lined[k].is_none()) {
+            for a in (0..clips.len()).filter(|&a| lined[a].is_some()) {
+                let found =
+                    *tried[a][k].get_or_insert_with(|| lined_up(clips, &lifts, a, k, height));
+                if let Some(found) = found {
+                    if best.is_none_or(|(_, _, least)| found.1 < least.1) {
+                        best = Some((a, k, found));
+                    }
+                }
             }
         }
-        let best = candidates
-            .iter()
-            .filter_map(|&offset| paired(clips, &lifts, offset, k, height))
-            .min_by(|x, y| x.1.total_cmp(&y.1))
-            .filter(|best| best.1 < UNPLACED)
-            .ok_or_else(|| {
-                format!(
-                    "camera {} could not be lined up in time with camera 1: give its offset in \
-                     offsetsMs",
-                    k + 1
-                )
-            })?;
-        offsets.push(best.0);
-        agreements.push(Some(best.2));
+        let (a, k, found) = best.filter(|best| best.2 .1 < UNPLACED).ok_or_else(|| {
+            format!(
+                "camera {} could not be lined up in time with another camera: give its offset \
+                 in offsetsMs",
+                waiting + 1
+            )
+        })?;
+        lined[k] = Some(lined[a].unwrap_or(0.0) + found.0);
+        agreements[k] = Some(found.2);
     }
+    let mut offsets: Vec<f64> = lined.into_iter().flatten().collect();
     let mut views = views_at(clips, &offsets);
     let mut cameras = calibrate(clips, &lifts, &offsets, &views, height)?;
     if agreements.iter().any(Option::is_some) {
@@ -505,6 +578,32 @@ mod tests {
             })
             .collect();
         (times, frames)
+    }
+
+    #[test]
+    fn a_pair_placed_from_an_offset_a_scan_step_away_finds_the_true_offset() {
+        let target = Vec3::new(0.0, 0.0, 3.5);
+        let truth = [
+            Camera::at_origin((640, 480), 500.0),
+            looking(Vec3::new(3.4, -0.4, 3.0), target, 420.0),
+        ];
+        let films = [film(&truth[0], 0, 450, 0.0), film(&truth[1], 0, 450, 300.0)];
+        let clips: Vec<Clip> = films
+            .iter()
+            .map(|(times, frames)| Clip {
+                times_ms: times,
+                frames,
+                size: (640, 480),
+            })
+            .collect();
+        let lifts: Vec<Lifted> = clips
+            .iter()
+            .map(|clip| lift_depth(clip.frames, H, None))
+            .collect();
+        // The scan steps by 200 ms, so the nearest offset it gives may be 100 ms or more away.
+        let (offset, miss, _) = paired(&clips, &lifts, 300.0 + 160.0, 1, H).unwrap();
+        assert!((offset - 300.0).abs() < 20.0, "{offset}");
+        assert!(miss < 0.01, "{miss}");
     }
 
     #[test]
