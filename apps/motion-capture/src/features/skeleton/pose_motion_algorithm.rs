@@ -32,8 +32,8 @@ pub type HandShape = [Vec3; 21];
 /// once a hand read against its forearm is left out, short gaps are filled and the landmarks are
 /// smoothed.
 /// The path of the hips keeps the lower foot still on the floor when nothing tells where the
-/// person is. With `seen` given (one camera that stands still), the path is where the picture
-/// shows the hips, and the floor is the lowest place a foot reaches in the video, so that a walk
+/// person is. With `seen` given (one camera), the path is where the picture shows the hips once
+/// the camera's own turn is taken out, and the body turns back by as much, so that a walk
 /// covers its true ground and a jump leaves the floor. The floor is levelled first, so that a
 /// person who stands straight is upright on it even when the phone pointed up or down.
 ///
@@ -65,8 +65,28 @@ pub fn pose_motion(
     let hands = hands.map(|all| clean_hands(times_ms, &lifted.points, all));
     let hands = hands.as_deref();
     let mut world = smooth_world(times_ms, &lifted.points);
-    let seen = seen.map(|seen| (smooth_seen(times_ms, &seen.hips), seen));
+    // The places of the hips in the frame of the first picture: the camera's turn is taken out.
+    let seen = seen.map(|seen| {
+        let hips = smooth_seen(times_ms, &seen.hips)
+            .iter()
+            .zip(&seen.turn)
+            .map(|(v, turn)| {
+                let (sin, cos) = turn.sin_cos();
+                Vec3::new(v.x * cos + v.z * sin, v.y, v.z * cos - v.x * sin)
+            })
+            .collect::<Vec<Vec3>>();
+        (hips, seen)
+    });
     let tilt = level_floor(&mut world, height);
+    // The body turns back by as much as the camera turned.
+    if let Some((_, seen)) = &seen {
+        for (frame, turn) in world.iter_mut().zip(&seen.turn) {
+            let (sin, cos) = turn.sin_cos();
+            for v in frame.iter_mut().flatten() {
+                *v = Vec3::new(v.x * cos - v.z * sin, v.y, v.z * cos + v.x * sin);
+            }
+        }
+    }
     let mut collision = SelfCollision::new();
     for frame in world.iter_mut() {
         collision.separate(frame, height);
@@ -145,43 +165,60 @@ pub fn pose_motion(
 /// - `scale`: the pixels per metre of each picture (see [`Lifted::scale`]).
 /// - `size`: the width and the height of the picture in pixels.
 /// - `focal`: the focal length of the camera in pixels.
+/// - `pan`: for each picture, how far the background moved in the picture since the first one,
+///   in pixels (to the right, down); zeros for a camera that stands still. A shift sideways is
+///   read as a camera that turns where it stands; a shift up or down is taken out of the height.
 ///
 /// # Returns
 ///
 /// The places of the hips, the ankles in the picture and the scale, for each picture.
-pub fn seen_place(frames: &[Points], scale: &[f64], size: (f64, f64), focal: f64) -> Seen {
-    let hips = frames
-        .iter()
-        .zip(scale)
-        .map(|(frame, s)| {
-            let hips = frame[p::MID_HIP];
-            Vec3::new(
-                (hips.x - size.0 / 2.0) / s,
-                (hips.y - size.1 / 2.0) / s,
-                focal / s,
-            )
-        })
-        .collect();
+pub fn seen_place(
+    frames: &[Points],
+    scale: &[f64],
+    size: (f64, f64),
+    focal: f64,
+    pan: &[(f64, f64)],
+) -> Seen {
+    // How far the camera's picture moved down over the background, in metres where the person is.
+    let mut lowered = 0.0;
+    let mut hips = Vec::with_capacity(frames.len());
+    for (t, (frame, s)) in frames.iter().zip(scale).enumerate() {
+        if t > 0 {
+            lowered += (pan[t].1 - pan[t - 1].1) / s;
+        }
+        let at = frame[p::MID_HIP];
+        hips.push(Vec3::new(
+            (at.x - size.0 / 2.0) / s,
+            (at.y - size.1 / 2.0) / s - lowered,
+            focal / s,
+        ));
+    }
     let ankles = frames
         .iter()
-        .map(|frame| {
+        .zip(pan)
+        .map(|(frame, pan)| {
             [p::LEFT_ANKLE, p::RIGHT_ANKLE]
-                .map(|i| (frame[i].score >= 0.5).then(|| (frame[i].x, frame[i].y)))
+                .map(|i| (frame[i].score >= 0.5).then(|| (frame[i].x - pan.0, frame[i].y - pan.1)))
         })
         .collect();
     Seen {
         hips,
+        turn: pan.iter().map(|pan| -pan.0 / focal).collect(),
         ankles,
         scale: scale.to_vec(),
     }
 }
 
-/// What one camera that stands still shows of where a person is (see [`seen_place`]).
+/// What one camera shows of where a person is, with the camera's own motion taken out (see [`seen_place`]).
 pub struct Seen {
-    /// For each picture, where the middle of the hips is in the camera frame, in metres (x to
-    /// the right, y down, z away from the camera).
+    /// For each picture, where the middle of the hips is in the frame of the camera as it points
+    /// in that picture, in metres (x to the right, y down, z away from the camera).
     pub hips: Vec<Vec3>,
-    /// For each picture, the left and the right ankle in pixels, when they were seen.
+    /// For each picture, how far the camera turned to its right since the first picture, in
+    /// radians.
+    pub turn: Vec<f64>,
+    /// For each picture, the left and the right ankle in pixels of a picture that does not move
+    /// with the camera, when they were seen.
     pub ankles: Vec<[Option<(f64, f64)>; 2]>,
     /// The pixels per metre of each picture.
     pub scale: Vec<f64>,
@@ -621,6 +658,7 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
 mod tests {
     use super::*;
     use crate::features::skeleton::joint_limits_policy::within_limits;
+    use crate::features::skeleton::points_model::Point2;
 
     #[test]
     fn a_still_standing_person_has_upright_hips_and_stays_in_place() {
@@ -684,6 +722,7 @@ mod tests {
                 .iter()
                 .map(|s| Vec3::new(0.0, 0.0, 1000.0 / s))
                 .collect(),
+            turn: vec![0.0; 60],
             ankles: (0..60)
                 .map(|t| [Some((300.0, 900.0 + step * t as f64)); 2])
                 .collect(),
@@ -696,6 +735,22 @@ mod tests {
         };
         let times: Vec<u64> = (0..60).map(|t| t * 33).collect();
         pose_motion(1, &times, &lifted, None, h, Some(&seen))
+    }
+
+    #[test]
+    fn a_camera_that_turns_with_a_person_still_shows_them_move() {
+        let mut frame = [Point2 {
+            x: 300.0,
+            y: 500.0,
+            score: 1.0,
+        }; POINTS];
+        frame[p::MID_HIP].x = 240.0;
+        // The background moves 300 pixels to the left.
+        let pan: Vec<(f64, f64)> = (0..31).map(|t| (-10.0 * t as f64, 0.0)).collect();
+        let seen = seen_place(&[frame; 31], &[300.0; 31], (480.0, 850.0), 600.0, &pan);
+        // 300 pixels at a focal length of 600: half a radian to the right.
+        assert!((seen.turn[30] - 0.5).abs() < 1e-9, "{}", seen.turn[30]);
+        assert_eq!(seen.ankles[30][0], Some((600.0, 500.0)));
     }
 
     #[test]
