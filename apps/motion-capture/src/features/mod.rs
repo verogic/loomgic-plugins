@@ -1,5 +1,6 @@
 //! What the plugin does.
 
+pub mod camera_pan;
 pub mod cameras;
 pub mod capture;
 pub mod depth_map;

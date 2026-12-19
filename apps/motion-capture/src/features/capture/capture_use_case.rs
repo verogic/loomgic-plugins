@@ -7,6 +7,7 @@ use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use loomgicplugins_work_files::unique_work_file_name;
 use serde_json::{json, Value};
 
+use crate::features::camera_pan::read_camera_pan;
 use crate::features::cameras::{see_in_3d, Clip};
 use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
@@ -158,17 +159,22 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
                 .map(|both| both.clone().map(|hand| hand.map(|h| h.shape)))
                 .collect()
         });
-    // One camera: where and how large the picture shows the person tells where they are. A
-    // phone's main camera is taken.
-    let seen = seen_by.is_none().then(|| {
-        let size = (video.width as f64, video.height as f64);
-        seen_place(
-            &main.frames,
-            &lifted.scale,
-            size,
-            PHONE_FOCAL * size.0.max(size.1),
-        )
-    });
+    // One camera: where and how large the picture shows the person tells where they are, once
+    // the camera's own motion is taken out. A phone's main camera is taken.
+    let seen = match seen_by {
+        Some(_) => None,
+        None => {
+            let pan = read_camera_pan(&video, &main.times_ms, &main.frames, cancel)?;
+            let size = (video.width as f64, video.height as f64);
+            Some(seen_place(
+                &main.frames,
+                &lifted.scale,
+                size,
+                PHONE_FOCAL * size.0.max(size.1),
+                &pan,
+            ))
+        }
+    };
     let motion = pose_motion(
         main.person,
         &main.times_ms,
