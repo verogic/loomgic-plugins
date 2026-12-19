@@ -14,12 +14,13 @@ const WIDE: f64 = 0.15;
 ///
 /// The depth step takes "up" from the picture, as if the phone was held level. A phone that
 /// points down shows a foot further away higher in the picture, so the floor slopes in depth.
-/// The slope is the median, over the pictures where the ankles are at least 15% of the height
-/// apart in depth (a wide stance, both feet on the floor), of the height difference of the
-/// ankles over their depth difference. Without 10 such pictures, the lean of the person where
-/// they stand straight (each leg straight within 15° and the spine within 20° of vertical, across
-/// the picture), from the middle of the ankles to the neck, is taken out instead; nothing is
-/// turned without 10 of those either.
+/// The lean of the person where they stand straight (each leg straight within 15° and the spine
+/// within 20° of vertical, across the picture, the feet side by side), from the middle of the
+/// ankles to the neck, is taken out: a person who stands straight is upright. Measured against
+/// markers, that leaves about half of the lean that the slope leaves. Without 10 such pictures
+/// the slope is used: the median, over the pictures where the ankles are at least 15% of the
+/// height apart in depth (a wide stance, both feet on the floor), of the height difference of
+/// the ankles over their depth difference. Nothing is turned without 10 of those either.
 ///
 /// # Parameters
 ///
@@ -31,15 +32,14 @@ const WIDE: f64 = 0.15;
 ///
 /// The tilt taken out, in radians.
 pub fn level_floor(world: &mut [[Option<Vec3>; POINTS]], height: f64) -> f64 {
-    let tilt = match floor_slope(world, height) {
-        Some(slope) => (-slope).atan(),
-        None => {
-            let mut leans: Vec<f64> = world.iter().filter_map(standing_lean).collect();
-            if leans.len() < ENOUGH {
-                return 0.0;
-            }
-            leans.sort_by(f64::total_cmp);
-            leans[leans.len() / 2]
+    let mut leans: Vec<f64> = world.iter().filter_map(standing_lean).collect();
+    let tilt = if leans.len() >= ENOUGH {
+        leans.sort_by(f64::total_cmp);
+        leans[leans.len() / 2]
+    } else {
+        match floor_slope(world, height) {
+            Some(slope) => (-slope).atan(),
+            None => return 0.0,
         }
     };
     let (sin, cos) = tilt.sin_cos();
@@ -111,7 +111,8 @@ pub fn floor_slope(points: &[[Option<Vec3>; POINTS]], height: f64) -> Option<f64
 }
 
 /// The lean in depth of a person standing straight in one picture, in radians: `None` when the
-/// person does not stand straight or a point is missing.
+/// person does not stand straight (also when the ankles are a stride apart in depth: more than
+/// 15% of the height, with the ankles to the neck taken as 78% of it) or a point is missing.
 fn standing_lean(frame: &[Option<Vec3>; POINTS]) -> Option<f64> {
     let at = |i: usize| frame[i];
     let across = |a: Vec3, b: Vec3| (b.x - a.x, b.y - a.y);
@@ -129,7 +130,9 @@ fn standing_lean(frame: &[Option<Vec3>; POINTS]) -> Option<f64> {
         && straight(p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE)?;
     let feet = (at(p::LEFT_ANKLE)? + at(p::RIGHT_ANKLE)?) * 0.5;
     let body = neck - feet;
-    upright.then(|| body.z.atan2(body.y))
+    // A stride is not a stand: the feet are side by side in depth.
+    let stride = (at(p::LEFT_ANKLE)?.z - at(p::RIGHT_ANKLE)?.z).abs();
+    (upright && stride < WIDE * body.length() / 0.78).then(|| body.z.atan2(body.y))
 }
 
 #[cfg(test)]

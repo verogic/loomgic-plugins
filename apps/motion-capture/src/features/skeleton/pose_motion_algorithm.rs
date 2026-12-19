@@ -6,7 +6,7 @@ use super::hand_track_algorithm::clean_hands;
 use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
-use super::points_model::{point as p, POINTS};
+use super::points_model::{point as p, Points, POINTS};
 use super::self_collision_algorithm::SelfCollision;
 use super::skeleton_model::{body, hand_landmark, skeleton, JointSpec, FINGERS};
 
@@ -31,9 +31,11 @@ pub type HandShape = [Vec3; 21];
 /// shoulders do, the head the way the nose does. A finger follows the hand model's landmarks,
 /// once a hand read against its forearm is left out, short gaps are filled and the landmarks are
 /// smoothed.
-/// The path of the hips keeps the lower foot still on the floor (the camera may move, so the
-/// picture cannot tell where the person is). The floor is levelled first, so that a person who
-/// stands straight is upright on it even when the phone pointed up or down.
+/// The path of the hips keeps the lower foot still on the floor when nothing tells where the
+/// person is. With `seen` given (one camera that stands still), the path is where the picture
+/// shows the hips, and the floor is the lowest place a foot reaches in the video, so that a walk
+/// covers its true ground and a jump leaves the floor. The floor is levelled first, so that a
+/// person who stands straight is upright on it even when the phone pointed up or down.
 ///
 /// What a body cannot do is taken out on the way: the arms are kept out of the torso and the legs
 /// out of each other (moved in depth only), and each joint's turn against its parent is brought
@@ -46,6 +48,7 @@ pub type HandShape = [Vec3; 21];
 /// - `lifted`: the 3D points of each picture (camera frame).
 /// - `hands`: the left and the right hand of each picture, when the hands were read.
 /// - `height`: the height of the person in metres.
+/// - `seen`: what the camera shows of where the person is (see [`seen_place`]), when one camera that stands still took the video; `None` otherwise.
 ///
 /// # Returns
 ///
@@ -56,12 +59,14 @@ pub fn pose_motion(
     lifted: &Lifted,
     hands: Option<&[[Option<HandShape>; 2]]>,
     height: f64,
+    seen: Option<&Seen>,
 ) -> Motion {
     let joints = skeleton(hands.is_some());
     let hands = hands.map(|all| clean_hands(times_ms, &lifted.points, all));
     let hands = hands.as_deref();
     let mut world = smooth_world(times_ms, &lifted.points);
-    level_floor(&mut world, height);
+    let seen = seen.map(|seen| (smooth_seen(times_ms, &seen.hips), seen));
+    let tilt = level_floor(&mut world, height);
     let mut collision = SelfCollision::new();
     for frame in world.iter_mut() {
         collision.separate(frame, height);
@@ -115,7 +120,10 @@ pub fn pose_motion(
         .iter()
         .map(|rotations| skeleton_feet(&joints, rotations, height))
         .collect();
-    let root = root_path(&feet, height);
+    let root = match seen {
+        Some((hips, seen)) => seen_path(times_ms, (&hips, seen), tilt, &feet, height),
+        None => root_path(&feet, height),
+    };
     Motion {
         person,
         joints,
@@ -125,6 +133,169 @@ pub fn pose_motion(
         global,
         root,
     }
+}
+
+/// Where the middle of the hips is in the camera frame in each picture (x right, y down, z away,
+/// in metres), from where and how large the picture shows the person: at `scale` pixels per
+/// metre, a person is `focal / scale` metres away, and a pixel is `1 / scale` metres there.
+///
+/// # Parameters
+///
+/// - `frames`: the cleaned keypoints of each picture, in pixels.
+/// - `scale`: the pixels per metre of each picture (see [`Lifted::scale`]).
+/// - `size`: the width and the height of the picture in pixels.
+/// - `focal`: the focal length of the camera in pixels.
+///
+/// # Returns
+///
+/// The places of the hips, the ankles in the picture and the scale, for each picture.
+pub fn seen_place(frames: &[Points], scale: &[f64], size: (f64, f64), focal: f64) -> Seen {
+    let hips = frames
+        .iter()
+        .zip(scale)
+        .map(|(frame, s)| {
+            let hips = frame[p::MID_HIP];
+            Vec3::new(
+                (hips.x - size.0 / 2.0) / s,
+                (hips.y - size.1 / 2.0) / s,
+                focal / s,
+            )
+        })
+        .collect();
+    let ankles = frames
+        .iter()
+        .map(|frame| {
+            [p::LEFT_ANKLE, p::RIGHT_ANKLE]
+                .map(|i| (frame[i].score >= 0.5).then(|| (frame[i].x, frame[i].y)))
+        })
+        .collect();
+    Seen {
+        hips,
+        ankles,
+        scale: scale.to_vec(),
+    }
+}
+
+/// What one camera that stands still shows of where a person is (see [`seen_place`]).
+pub struct Seen {
+    /// For each picture, where the middle of the hips is in the camera frame, in metres (x to
+    /// the right, y down, z away from the camera).
+    pub hips: Vec<Vec3>,
+    /// For each picture, the left and the right ankle in pixels, when they were seen.
+    pub ankles: Vec<[Option<(f64, f64)>; 2]>,
+    /// The pixels per metre of each picture.
+    pub scale: Vec<f64>,
+}
+
+/// The places the camera sees the hips at, smoothed: the distance below 1 Hz, because the scale
+/// of one picture is rough and a body does not shake in depth.
+fn smooth_seen(times_ms: &[u64], seen: &[Vec3]) -> Vec<Vec3> {
+    let times: Vec<f64> = times_ms.iter().map(|&t| t as f64 / 1000.0).collect();
+    let quick = OneEuro {
+        min_cutoff: 3.0,
+        beta: 1.0,
+        d_cutoff: 1.0,
+    };
+    let slow = OneEuro {
+        min_cutoff: 1.0,
+        beta: 0.0,
+        d_cutoff: 1.0,
+    };
+    let axis = |get: fn(&Vec3) -> f64| -> Vec<f64> { seen.iter().map(get).collect() };
+    let xs = quick.filter_both_ways(&axis(|v| v.x), &times);
+    let ys = quick.filter_both_ways(&axis(|v| v.y), &times);
+    let zs = slow.filter_both_ways(&axis(|v| v.z), &times);
+    (0..seen.len())
+        .map(|t| Vec3::new(xs[t], ys[t], zs[t]))
+        .collect()
+}
+
+/// The path of the hips from where the camera sees them (`seen`, smoothed, in the camera frame):
+/// the places are turned into the world frame with the floor levelled by `tilt` and started at
+/// the origin over the floor.
+///
+/// The height keeps the lowest foot point (`feet`, around the hips) on the floor, as long as the
+/// picture agrees: where the picture shows the hips more than 4 cm higher than that (against
+/// the middle of the video), the person is off the floor (a jump, a step up) and the height
+/// follows the picture, in full from 12 cm.
+///
+/// Across the floor the path follows the picture only while a foot moves: with both ankles
+/// still for a second (a squat, a person who stands) the size of the body in the picture says
+/// little, and the hips stay over the feet (see [`root_path`], for a person `height` metres
+/// tall).
+fn seen_path(
+    times_ms: &[u64],
+    (seen, shown): (&[Vec3], &Seen),
+    tilt: f64,
+    feet: &[[Option<Vec3>; POINTS]],
+    height: f64,
+) -> Vec<Vec3> {
+    let (sin, cos) = tilt.sin_cos();
+    let world: Vec<Vec3> = seen
+        .iter()
+        .map(|v| Vec3::new(v.x, -v.y * cos - v.z * sin, -v.z * cos + v.y * sin))
+        .collect();
+    // The height of the hips with the lowest foot point on the floor.
+    let standing: Vec<Option<f64>> = feet
+        .iter()
+        .map(|frame| {
+            frame
+                .iter()
+                .flatten()
+                .map(|foot| -foot.y)
+                .max_by(f64::total_cmp)
+        })
+        .collect();
+    let mut apart: Vec<f64> = world
+        .iter()
+        .zip(&standing)
+        .filter_map(|(hips, on_floor)| on_floor.map(|h| hips.y - h))
+        .collect();
+    apart.sort_by(f64::total_cmp);
+    let floor = apart.get(apart.len() / 2).copied().unwrap_or(0.0);
+    // The speed of the quicker ankle across the picture, over a fifth of a second.
+    let n = world.len();
+    let speed: Vec<f64> = (0..n)
+        .map(|t| {
+            let (mut a, mut b) = (t, t);
+            while a > 0 && times_ms[t] - times_ms[a] < 100 {
+                a -= 1;
+            }
+            while b + 1 < n && times_ms[b] - times_ms[t] < 100 {
+                b += 1;
+            }
+            let dt = (times_ms[b] - times_ms[a]) as f64 / 1000.0;
+            (0..2)
+                .filter_map(|i| {
+                    let (from, to) = (shown.ankles[a][i]?, shown.ankles[b][i]?);
+                    (dt > 0.0).then(|| (to.0 - from.0).hypot(to.1 - from.1) / shown.scale[t] / dt)
+                })
+                .fold(0.0, f64::max)
+        })
+        .collect();
+    let pinned = root_path(feet, height);
+    let mut place = (0.0, 0.0);
+    (0..n)
+        .map(|t| {
+            if t > 0 {
+                let quickest = (0..n)
+                    .filter(|&u| times_ms[u].abs_diff(times_ms[t]) <= 500)
+                    .map(|u| speed[u])
+                    .fold(0.0, f64::max);
+                let walks = ((quickest - 0.2) / 0.4).clamp(0.0, 1.0);
+                let step = |of: &[Vec3]| (of[t].x - of[t - 1].x, of[t].z - of[t - 1].z);
+                let (shown, held) = (step(&world), step(&pinned));
+                place.0 += walks * shown.0 + (1.0 - walks) * held.0;
+                place.1 += walks * shown.1 + (1.0 - walks) * held.1;
+            }
+            let high = world[t].y - floor;
+            let height = match standing[t] {
+                Some(h) => h + ((high - h - 0.04) / 0.08).clamp(0.0, 1.0) * (high - h),
+                None => high,
+            };
+            Vec3::new(place.0, height, place.1)
+        })
+        .collect()
 }
 
 /// The points in the world frame (Y up, the person's front towards the camera is +Z), relative to
@@ -336,8 +507,22 @@ fn skeleton_feet(joints: &[JointSpec], rotations: &[Quat], height: f64) -> [Opti
     let heel = Vec3::new(0.0, -0.039, -0.035) * height;
     let tip = Vec3::new(0.0, 0.0, 0.05) * height;
     for (foot, toe, ankle, heel_at, big, small) in [
-        (16, 17, p::LEFT_ANKLE, p::LEFT_HEEL, p::LEFT_BIG_TOE, p::LEFT_SMALL_TOE),
-        (20, 21, p::RIGHT_ANKLE, p::RIGHT_HEEL, p::RIGHT_BIG_TOE, p::RIGHT_SMALL_TOE),
+        (
+            16,
+            17,
+            p::LEFT_ANKLE,
+            p::LEFT_HEEL,
+            p::LEFT_BIG_TOE,
+            p::LEFT_SMALL_TOE,
+        ),
+        (
+            20,
+            21,
+            p::RIGHT_ANKLE,
+            p::RIGHT_HEEL,
+            p::RIGHT_BIG_TOE,
+            p::RIGHT_SMALL_TOE,
+        ),
     ] {
         out[ankle] = Some(places[foot]);
         out[heel_at] = Some(places[foot] + rotations[foot].rotate(heel));
@@ -459,7 +644,7 @@ mod tests {
             off_balance: vec![0.0; 10],
         };
         let times: Vec<u64> = (0..10).map(|t| t * 100).collect();
-        let motion = pose_motion(1, &times, &lifted, None, h);
+        let motion = pose_motion(1, &times, &lifted, None, h, None);
         let hips = motion.global[5][body::HIPS];
         let up = hips.rotate(Vec3::new(0.0, 1.0, 0.0));
         assert!((up - Vec3::new(0.0, 1.0, 0.0)).length() < 1e-6, "{up:?}");
@@ -474,6 +659,57 @@ mod tests {
         // The legs hang straight down: no rotation against the rest pose.
         let knee = motion.global[5][15].rotate(Vec3::new(0.0, -1.0, 0.0));
         assert!((knee - Vec3::new(0.0, -1.0, 0.0)).length() < 1e-6);
+    }
+
+    /// A person who stands straight, as ten points of one picture, and the motion of 60 such
+    /// pictures in two seconds while the picture shows them grow from 200 to 300 pixels per
+    /// metre, with their ankles `step` pixels further down in each picture.
+    fn grown(step: f64) -> Motion {
+        let h = 1.7;
+        let mut frame = [None; POINTS];
+        let put = |x: f64, y: f64| Some(Vec3::new(x * h, -y * h, 0.0));
+        frame[p::MID_HIP] = put(0.0, 0.53);
+        frame[p::LEFT_HIP] = put(0.085, 0.53);
+        frame[p::RIGHT_HIP] = put(-0.085, 0.53);
+        frame[p::NECK] = put(0.0, 0.818);
+        frame[p::LEFT_SHOULDER] = put(0.13, 0.818);
+        frame[p::RIGHT_SHOULDER] = put(-0.13, 0.818);
+        frame[p::LEFT_KNEE] = put(0.085, 0.285);
+        frame[p::LEFT_ANKLE] = put(0.085, 0.039);
+        frame[p::RIGHT_KNEE] = put(-0.085, 0.285);
+        frame[p::RIGHT_ANKLE] = put(-0.085, 0.039);
+        let scale: Vec<f64> = (0..60).map(|t| 200.0 + 100.0 * t as f64 / 59.0).collect();
+        let seen = Seen {
+            hips: scale
+                .iter()
+                .map(|s| Vec3::new(0.0, 0.0, 1000.0 / s))
+                .collect(),
+            ankles: (0..60)
+                .map(|t| [Some((300.0, 900.0 + step * t as f64)); 2])
+                .collect(),
+            scale: scale.clone(),
+        };
+        let lifted = Lifted {
+            points: vec![frame; 60],
+            scale,
+            off_balance: vec![0.0; 60],
+        };
+        let times: Vec<u64> = (0..60).map(|t| t * 33).collect();
+        pose_motion(1, &times, &lifted, None, h, Some(&seen))
+    }
+
+    #[test]
+    fn a_person_who_grows_in_the_picture_while_they_step_comes_closer() {
+        // From 5 m to 3.33 m away.
+        let root = grown(10.0).root[59];
+        assert!(root.z > 1.3 && root.z < 1.8, "{root:?}");
+        assert!((root.y - 0.53 * 1.7).abs() < 0.02, "{root:?}");
+    }
+
+    #[test]
+    fn a_person_whose_feet_stay_still_in_the_picture_stays_in_place() {
+        let root = grown(0.0).root[59];
+        assert!(root.z.abs() < 0.01 && root.x.abs() < 0.01, "{root:?}");
     }
 
     #[test]
@@ -498,7 +734,7 @@ mod tests {
             off_balance: vec![0.0; 10],
         };
         let times: Vec<u64> = (0..10).map(|t| t * 100).collect();
-        let motion = pose_motion(1, &times, &lifted, None, h);
+        let motion = pose_motion(1, &times, &lifted, None, h, None);
         assert!(within_limits(&motion.local[5]));
         let shin = motion.global[5][15].rotate(Vec3::new(0.0, -1.0, 0.0));
         assert!(shin.z <= 1e-9, "the shin still goes forwards: {shin:?}");

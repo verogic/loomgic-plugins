@@ -14,7 +14,7 @@ use crate::features::export::{to_bvh, to_glb};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::retarget::retarget;
 use crate::features::skeleton::{
-    join_views, lift_depth, point, pose_motion, HandShape, Points, POINTS,
+    join_views, lift_depth, point, pose_motion, seen_place, HandShape, Points, POINTS,
 };
 
 use super::capture_options_contract::Detail;
@@ -25,6 +25,9 @@ const WRIST_SEEN: f64 = 0.5;
 
 /// The inputs of the cameras after the first, in order.
 const MORE_CAMERAS: [&str; 3] = ["camera2", "camera3", "camera4"];
+
+/// The focal length of a phone's main camera, as a share of the longer side of its video.
+const PHONE_FOCAL: f64 = 0.71;
 
 /// The `capture` action: the 3D animation of the main person in a video.
 ///
@@ -155,12 +158,24 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
                 .map(|both| both.clone().map(|hand| hand.map(|h| h.shape)))
                 .collect()
         });
+    // One camera: where and how large the picture shows the person tells where they are. A
+    // phone's main camera is taken.
+    let seen = seen_by.is_none().then(|| {
+        let size = (video.width as f64, video.height as f64);
+        seen_place(
+            &main.frames,
+            &lifted.scale,
+            size,
+            PHONE_FOCAL * size.0.max(size.1),
+        )
+    });
     let motion = pose_motion(
         main.person,
         &main.times_ms,
         &lifted,
         hand_shapes.as_deref(),
         options.height,
+        seen.as_ref(),
     );
     let animation = write_file(
         &work_dir,
