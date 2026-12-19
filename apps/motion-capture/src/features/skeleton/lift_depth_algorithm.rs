@@ -419,7 +419,8 @@ fn torso_frame(bones: &[Vec3; 3]) -> Torso {
 }
 
 /// What a way of placing the torso costs in one picture: shoulders turned against the hips, a nose
-/// behind the face, toes that point backwards, and leaning back more than forwards.
+/// behind the face, toes that point backwards, and a spine that bends back, away from the level
+/// front of the body.
 fn torso_cost(frame: &Points, s: f64, height: f64, bones: &[Vec3; 3]) -> f64 {
     let torso = torso_frame(bones);
     let mut cost = 0.0;
@@ -444,8 +445,11 @@ fn torso_cost(frame: &Points, s: f64, height: f64, bones: &[Vec3; 3]) -> f64 {
             cost += (-torso.forward.x * along).max(0.0) * RULE * 0.5;
         }
     }
-    if let Some(spine) = bones[2].normalized() {
-        cost += (-spine.dot(torso.forward)).max(0.0) * RULE * 0.3;
+    // A body bends forwards far more than backwards (a squat, a bow, a landing). The front is
+    // taken level: the front of the torso frame is always square to the spine and says nothing.
+    let front = Vec3::new(torso.left.z, 0.0, -torso.left.x).normalized();
+    if let (Some(spine), Some(front)) = (bones[2].normalized(), front) {
+        cost += (-spine.dot(front)).max(0.0) * RULE;
     }
     cost
 }
@@ -969,6 +973,22 @@ mod tests {
             up: Vec3::new(0.0, -1.0, 0.0),
             forward: Vec3::new(0.0, 0.0, -1.0),
         }
+    }
+
+    #[test]
+    fn a_torso_that_bends_towards_its_front_costs_less_than_one_that_bends_back() {
+        let nothing = [Point2 {
+            x: 0.0,
+            y: 0.0,
+            score: 0.0,
+        }; POINTS];
+        // The left hip is on the right of the picture: the person faces the camera (-z).
+        let across = Vec3::new(0.3, 0.0, 0.0);
+        let cost = |depth: f64| {
+            let bones = [across, across, Vec3::new(0.0, -0.4, depth)];
+            torso_cost(&nothing, 200.0, 1.7, &bones)
+        };
+        assert!(cost(-0.2) + 1.0 < cost(0.2), "{} {}", cost(-0.2), cost(0.2));
     }
 
     #[test]
