@@ -115,6 +115,12 @@ const MAP_CLEAR: f64 = 0.3;
 const KNEE_FOLD: f64 = -0.94;
 const ELBOW_FOLD: f64 = -0.87;
 const FOLD: f64 = RULE * 4.0;
+/// What a leg bone costs when its depth changes sign from one picture to the next. A bone that
+/// looks flat for one picture (its depth is near zero) can change sign there at no other cost,
+/// so without this the legs swing in depth on the noise of the keypoints.
+const FLIP: f64 = 8.0;
+/// How long before and after a picture the depth of a bone is averaged, in milliseconds.
+const STEADY_MS: u64 = 100;
 
 const fn bone(parent: usize, child: usize, length: f64, rule: Rule) -> Bone {
     Bone {
@@ -155,9 +161,13 @@ struct Torso {
 /// sign of each depth is chosen for the whole video at once (the Viterbi algorithm) so that the
 /// bones move smoothly and keep to what a body can do: the torso first (the nose is in front,
 /// the toes point forwards, the shoulders turn with the hips), then each limb from the body out.
+/// A leg bone pays to change its depth sign, and the depth of each limb bone is then averaged
+/// over a fifth of a second (see [`steady_depths`]), because the depth of a bone that lies
+/// nearly flat in the picture moves far with a pixel of noise.
 ///
 /// # Parameters
 ///
+/// - `times_ms`: when each picture is shown.
 /// - `frames`: the cleaned keypoints, one entry per picture, in pixels.
 /// - `height`: the height of the person in metres.
 /// - `nearness`: when a depth map was read, how near each keypoint is to the camera in each
@@ -170,6 +180,7 @@ struct Torso {
 ///
 /// The 3D points and the scale of each picture.
 pub fn lift_depth(
+    times_ms: &[u64],
     frames: &[Points],
     height: f64,
     nearness: Option<&[[Option<f64>; POINTS]]>,
@@ -271,6 +282,7 @@ pub fn lift_depth(
             &mut points,
         );
     }
+    steady_depths(times_ms, &mut points);
     for limb in LIMBS.iter().filter(|limb| limb.parent == limb.child) {
         // Eyes and ears: at the depth of the nose, for the turn of the head.
         for (t, frame) in frames.iter().enumerate() {
@@ -289,6 +301,58 @@ pub fn lift_depth(
         points,
         scale,
         off_balance,
+    }
+}
+
+/// Averages the depth of every limb bone over [`STEADY_MS`] before and after each picture, and
+/// places the limbs again from the body out.
+///
+/// The depth of a bone is the root of what its length leaves over its picture, so a pixel of
+/// noise moves a bone that lies nearly flat in the picture by centimetres. The average is taken
+/// of the depth times its own size (the square, with the sign kept), which the noise moves
+/// evenly: a bone that truly swings through the flat keeps its swing, and one that only looks
+/// flat for a picture keeps its depth.
+///
+/// # Parameters
+///
+/// - `times_ms`: when each picture is shown.
+/// - `points`: the 3D points of each picture in the camera frame; changed in place (depths only).
+fn steady_depths(times_ms: &[u64], points: &mut [[Option<Vec3>; POINTS]]) {
+    let bones: Vec<&Bone> = LIMBS
+        .iter()
+        .filter(|limb| limb.parent != limb.child)
+        .collect();
+    // Every bone as it was chosen, before any is moved.
+    let chosen: Vec<Vec<Option<Vec3>>> = bones
+        .iter()
+        .map(|bone| {
+            points
+                .iter()
+                .map(|at| Some(at[bone.child]? - at[bone.parent]?))
+                .collect()
+        })
+        .collect();
+    let n = points.len();
+    let (mut from, mut to) = (0, 0);
+    for t in 0..n {
+        while times_ms[t] - times_ms[from] > STEADY_MS {
+            from += 1;
+        }
+        while to + 1 < n && times_ms[to + 1] - times_ms[t] <= STEADY_MS {
+            to += 1;
+        }
+        for (bone, chosen) in bones.iter().zip(&chosen) {
+            let (Some(now), Some(parent)) = (chosen[t], points[t][bone.parent]) else {
+                continue;
+            };
+            let near = chosen[from..=to].iter().flatten();
+            let (sum, count) = near.fold((0.0, 0.0), |(sum, count), bone| {
+                (sum + bone.z * bone.z.abs(), count + 1.0)
+            });
+            let squared: f64 = sum / count;
+            let depth = squared.signum() * squared.abs().sqrt();
+            points[t][bone.child] = Some(parent + Vec3::new(now.x, now.y, depth));
+        }
     }
 }
 
@@ -706,7 +770,8 @@ fn bone_in_torso(at: &[Option<Vec3>; POINTS], from: Vec3, to: Vec3, radius: f64)
 
 /// Chooses the depth signs of both legs together (sixteen ways in each picture) for the whole
 /// video, so that besides the rules and smooth motion, the centre of mass stays
-/// over the feet; then places the knees and the ankles.
+/// over the feet and a bone seldom changes its sign ([`FLIP`]); then places the knees and the
+/// ankles.
 fn solve_legs(
     frames: &[Points],
     scale: &[f64],
@@ -776,6 +841,7 @@ fn solve_legs(
             })
             .sum::<f64>()
             * SMOOTHNESS
+            + FLIP * f64::from((a ^ b).count_ones())
     });
     let chosen: Vec<[Option<Vec3>; POINTS]> = chosen
         .iter()
@@ -1044,6 +1110,7 @@ mod tests {
             })
             .collect();
         let pictures: Vec<Points> = frames.iter().map(|(picture, _)| *picture).collect();
+        let times: Vec<u64> = (0..pictures.len() as u64).map(|t| t * 33).collect();
         let nearness: Vec<[Option<f64>; POINTS]> = frames
             .iter()
             .map(|(picture, world)| {
@@ -1066,8 +1133,8 @@ mod tests {
                 })
                 .fold(0.0, f64::max)
         };
-        let guessed = error(&lift_depth(&pictures, 1.7, None));
-        let measured = error(&lift_depth(&pictures, 1.7, Some(&nearness)));
+        let guessed = error(&lift_depth(&times, &pictures, 1.7, None));
+        let measured = error(&lift_depth(&times, &pictures, 1.7, Some(&nearness)));
         assert!(guessed > 0.15, "the rules alone got it right: {guessed}");
         assert!(
             measured < 0.05,
@@ -1124,7 +1191,8 @@ mod tests {
             })
             .collect();
         let pictures: Vec<Points> = frames.iter().map(|(picture, _)| *picture).collect();
-        let lifted = lift_depth(&pictures, 1.7, None);
+        let times: Vec<u64> = (0..pictures.len() as u64).map(|t| t * 33).collect();
+        let lifted = lift_depth(&times, &pictures, 1.7, None);
         let mut worst: f64 = 0.0;
         for (t, (_, world)) in frames.iter().enumerate() {
             let middle = world[p::MID_HIP];
@@ -1147,5 +1215,45 @@ mod tests {
             "{}",
             lifted.scale[20]
         );
+    }
+
+    /// Pictures with only a hip and a knee, the thigh at the depths `depths`, 33 ms apart.
+    fn thighs(depths: &[f64]) -> (Vec<u64>, Vec<[Option<Vec3>; POINTS]>) {
+        let points = depths
+            .iter()
+            .map(|&depth| {
+                let mut at = [None; POINTS];
+                at[p::LEFT_HIP] = Some(Vec3::new(0.1, 0.0, 0.0));
+                at[p::LEFT_KNEE] = Some(Vec3::new(0.1, 0.3, depth));
+                at
+            })
+            .collect();
+        ((0..depths.len() as u64).map(|t| t * 33).collect(), points)
+    }
+
+    #[test]
+    fn a_bone_that_looks_flat_for_one_picture_keeps_its_depth() {
+        let mut depths = [0.3; 15];
+        depths[7] = 0.0;
+        let (times, mut points) = thighs(&depths);
+        steady_depths(&times, &mut points);
+        for (t, at) in points.iter().enumerate() {
+            let knee = at[p::LEFT_KNEE].unwrap();
+            assert!((knee.z - 0.3).abs() < 0.03, "picture {t}: {}", knee.z);
+            assert_eq!((knee.x, knee.y), (0.1, 0.3));
+        }
+    }
+
+    #[test]
+    fn a_bone_that_swings_through_the_flat_keeps_its_swing() {
+        let depths: Vec<f64> = (0..21).map(|t| -0.3 + 0.03 * f64::from(t)).collect();
+        let (times, mut points) = thighs(&depths);
+        steady_depths(&times, &mut points);
+        for (t, at) in points.iter().enumerate().take(18).skip(3) {
+            let found = at[p::LEFT_KNEE].unwrap().z;
+            assert!((found - depths[t]).abs() < 0.06, "picture {t}: {found}");
+        }
+        assert!(points[3][p::LEFT_KNEE].unwrap().z < -0.15);
+        assert!(points[17][p::LEFT_KNEE].unwrap().z > 0.15);
     }
 }
