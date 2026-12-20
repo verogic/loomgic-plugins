@@ -51,7 +51,8 @@ pub struct Retargeted {
 
 /// Animates a provided model with the motion: every node matched to one of our joints is turned
 /// so that its bone points where ours points, and the hips move as ours do, scaled by the model's
-/// hip height. The model keeps its own rest pose, meshes and skin; its own animations are
+/// hip height. A foot is turned so that its sole lies as ours does: a foot that is flat on the
+/// floor in the motion stays as flat as the model's rest pose has it. The model keeps its own rest pose, meshes and skin; its own animations are
 /// replaced.
 ///
 /// The model may stand in a T-pose or an A-pose and face any way about the vertical: its facing is
@@ -105,6 +106,15 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
             .filter(|v| v.length() > 1e-6)
             .or_else(|| joint.parent.and_then(|p| to_ours[p].map(|(_, dir): (Quat, Vec3)| dir)))
             .unwrap_or(joint.primary);
+        // A foot is aimed by its sole, which lies flat in the rest pose. The line from the ankle
+        // to the toes slopes down, more so on a model with a high ankle: aimed as a bone, it
+        // would lift the toes and push the heel into the floor.
+        let sole = Vec3::new(bone.x, 0.0, bone.z);
+        let bone = if FEET.contains(&j) && sole.length() > 1e-6 {
+            sole
+        } else {
+            bone
+        };
         let turn = Quat::between_frames(bone, joint.secondary, joint.primary, joint.secondary, joint.secondary);
         to_ours[j] = Some((turn, bone));
     }
@@ -383,13 +393,17 @@ mod tests {
         assert!((forearm - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-6, "{forearm:?}");
         let upper_arm = (world[9].t - world[8].t).normalized().unwrap();
         assert!((upper_arm - Vec3::new(-1.0, 0.0, 0.0)).length() < 1e-6, "{upper_arm:?}");
-        // Our feet point forwards, so the model's feet turn flat, the toes up at ankle height:
-        // the body comes down until the lowest foot node is on the floor (its rest height, 0).
+        // Our feet are flat, so the model's feet stay as its rest pose has them: the toes on the
+        // floor (the lowest foot node, at its rest height, 0) and the ankles above them.
         let lowest = [17, 18, 21, 22].iter().map(|&n| world[n].t.y).fold(f64::INFINITY, f64::min);
         assert!(lowest.abs() < 1e-6, "{lowest}");
+        for (ankle, toes) in [(17, 18), (21, 22)] {
+            let rise = world[ankle].t.y - world[toes].t.y;
+            assert!((rise - 0.039 * 1.7).abs() < 1e-6, "the ankle is {rise} m above the toes");
+        }
         let hips = world[1].t;
         assert!(
-            (hips - Vec3::new(-0.5, (0.53 - 0.039) * 1.7, 0.0)).length() < 1e-6,
+            (hips - Vec3::new(-0.5, 0.53 * 1.7, 0.0)).length() < 1e-6,
             "{hips:?}"
         );
     }
