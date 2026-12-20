@@ -121,7 +121,12 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         None => None,
     };
     cancel.progress("lifting the body into 3D");
-    let mut lifted = lift_depth(&main.frames, options.height, nearness.as_deref());
+    let mut lifted = lift_depth(
+        &main.times_ms,
+        &main.frames,
+        options.height,
+        nearness.as_deref(),
+    );
     let mut seen_by = None;
     if !more.is_empty() {
         let mut others = Vec::new();
