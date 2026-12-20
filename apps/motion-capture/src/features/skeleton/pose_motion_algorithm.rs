@@ -2,7 +2,7 @@ use crate::shared::geometry::{Quat, Vec3};
 use crate::shared::smoothing::OneEuro;
 
 use super::camera_tilt_algorithm::level_floor;
-use super::hand_track_algorithm::clean_hands;
+use super::hand_track_algorithm::{clean_hands, confirmed_reads, steady_turns};
 use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
@@ -65,8 +65,7 @@ pub fn pose_motion(
     seen: Option<&Seen>,
 ) -> Motion {
     let joints = skeleton(hands.is_some());
-    let hands = hands.map(|all| clean_hands(times_ms, &lifted.points, all));
-    let hands = hands.as_deref();
+    let mut hands = hands.map(|all| clean_hands(times_ms, &lifted.points, all));
     let mut world = smooth_world(times_ms, &lifted.points);
     // The places of the hips in the frame of the first picture: the camera's turn is taken out.
     let seen = seen.map(|seen| {
@@ -108,16 +107,35 @@ pub fn pose_motion(
             }
         }
     }
+    // The hands turn with the body: into the world frame, levelled and turned back as it is.
+    if let Some(all) = hands.as_mut() {
+        let (tilt_sin, tilt_cos) = tilt.sin_cos();
+        for (t, both) in all.iter_mut().enumerate() {
+            let (sin, cos) = seen
+                .as_ref()
+                .map_or((0.0, 1.0), |(_, seen)| seen.turn[t].sin_cos());
+            for v in both.iter_mut().flatten().flatten() {
+                let w = Vec3::new(
+                    v.x,
+                    -v.y * tilt_cos - v.z * tilt_sin,
+                    v.y * tilt_sin - v.z * tilt_cos,
+                );
+                *v = Vec3::new(w.x * cos - w.z * sin, w.y, w.z * cos + w.x * sin);
+            }
+        }
+    }
+    let hands = hands.as_deref();
     let mut collision = SelfCollision::new();
     for frame in world.iter_mut() {
         collision.separate(frame, height);
     }
-    let mut global = Vec::with_capacity(world.len());
-    let mut local = Vec::with_capacity(world.len());
+    let mut global: Vec<Vec<Quat>> = Vec::with_capacity(world.len());
+    let mut local: Vec<Vec<Quat>> = Vec::with_capacity(world.len());
     let mut held: Vec<Quat> = vec![Quat::IDENTITY; joints.len()];
+    let bends = bend_planes(times_ms, &world);
     for (t, points) in world.iter().enumerate() {
         let hand_now = hands.map(|all| &all[t]);
-        let aims = aims_of(points, hand_now, joints.len());
+        let aims = aims_of(points, hand_now, &bends[t], joints.len());
         let mut rotations = vec![Quat::IDENTITY; joints.len()];
         for (at, joint) in joints.iter().enumerate() {
             let parent = joint.parent.map_or(Quat::IDENTITY, |p| rotations[p]);
@@ -154,6 +172,25 @@ pub fn pose_motion(
             .collect();
         global.push(rotations);
         local.push(locals);
+    }
+    // The hands and the fingers keep their turns between the reads of the hand model.
+    if let Some(all) = hands {
+        for (side, hand) in [body::LEFT_HAND, body::RIGHT_HAND].into_iter().enumerate() {
+            let known: Vec<bool> = all.iter().map(|both| both[side].is_some()).collect();
+            let turns: Vec<Quat> = local.iter().map(|frame: &Vec<Quat>| frame[hand]).collect();
+            let known = confirmed_reads(times_ms, &known, &turns);
+            let fingers = 22 + side * 20..22 + (side + 1) * 20;
+            for at in std::iter::once(hand).chain(fingers) {
+                let mut turns: Vec<Quat> =
+                    local.iter().map(|frame: &Vec<Quat>| frame[at]).collect();
+                steady_turns(times_ms, &known, &mut turns);
+                for ((frame, whole), turn) in local.iter_mut().zip(global.iter_mut()).zip(turns) {
+                    frame[at] = turn;
+                    let parent = joints[at].parent.map_or(Quat::IDENTITY, |p| whole[p]);
+                    whole[at] = parent * turn;
+                }
+            }
+        }
     }
     // The skeleton's bones keep table lengths, which differ from the lengths measured in the
     // video: the floor and the planted foot come from the skeleton's own feet.
@@ -431,10 +468,87 @@ fn smooth_world(
     world
 }
 
-/// The aim of every joint in one picture.
+/// The spread, in milliseconds, of the weights that steady the plane in which a limb bends.
+const BEND_MS: f64 = 100.0;
+/// The weight of the body's own front in the plane in which a limb bends: the sine of the bend
+/// below which the front counts for more than the bend itself (about 9°).
+const STRAIGHT: f64 = 0.15;
+/// The upper and the lower bone of each limb (the arms, then the legs), as keypoints.
+const BENT_LIMBS: [[usize; 3]; 4] = [
+    [p::LEFT_SHOULDER, p::LEFT_ELBOW, p::LEFT_WRIST],
+    [p::RIGHT_SHOULDER, p::RIGHT_ELBOW, p::RIGHT_WRIST],
+    [p::LEFT_HIP, p::LEFT_KNEE, p::LEFT_ANKLE],
+    [p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE],
+];
+
+/// The plane in which each limb bends in each picture, as the direction across it (the upper
+/// bone × the lower bone): for the left arm, the right arm, the left leg and the right leg.
+///
+/// A limb that is nearly straight does not show its plane: a little noise then turns the limb
+/// about its own line, and a hand or a foot with it. The direction is the mean over the pictures
+/// around (weights with a spread of 0.1 s) of the cross product of the two unit bones, whose
+/// length is the sine of the bend, so that a bent picture counts for more than a straight one.
+/// The plane that the body's front gives (an elbow and a knee bend in the plane of the bone and
+/// the front) is added with a small weight, and decides alone for a straight limb.
+fn bend_planes(times_ms: &[u64], world: &[[Option<Vec3>; POINTS]]) -> Vec<[Option<Vec3>; 4]> {
+    let mut planes = vec![[None; 4]; world.len()];
+    for (limb, &[top, middle, end]) in BENT_LIMBS.iter().enumerate() {
+        let shown: Vec<Option<Vec3>> = world
+            .iter()
+            .map(|at| {
+                let upper = (at[middle]? - at[top]?).normalized()?;
+                let lower = (at[end]? - at[middle]?).normalized()?;
+                Some(upper.cross(lower))
+            })
+            .collect();
+        let mut from = 0;
+        for (t, at) in world.iter().enumerate() {
+            let now = times_ms[t] as f64;
+            while now - times_ms[from] as f64 > 3.0 * BEND_MS {
+                from += 1;
+            }
+            let (mut sum, mut weights) = (Vec3::default(), 0.0);
+            for (other, &time) in shown.iter().zip(times_ms).skip(from) {
+                let apart = (time as f64 - now) / BEND_MS;
+                if apart > 3.0 {
+                    break;
+                }
+                if let Some(plane) = other {
+                    let weight = (-0.5 * apart * apart).exp();
+                    sum = sum + *plane * weight;
+                    weights += weight;
+                }
+            }
+            // An arm bends forwards from its upper bone, a leg backwards.
+            let by_front = (|| {
+                let spine = at[p::NECK]? - at[p::MID_HIP]?;
+                let front = (at[p::LEFT_HIP]? - at[p::RIGHT_HIP]?)
+                    .cross(spine)
+                    .normalized()?;
+                let upper = (at[middle]? - at[top]?).normalized()?;
+                Some(if limb < 2 {
+                    upper.cross(front)
+                } else {
+                    front.cross(upper)
+                })
+            })();
+            let mean = if weights > 0.0 {
+                sum * (1.0 / weights)
+            } else {
+                sum
+            };
+            planes[t][limb] = (mean + by_front.unwrap_or_default() * STRAIGHT).normalized();
+        }
+    }
+    planes
+}
+
+/// The aim of every joint in one picture; `points` and `hands` are in the world frame, and
+/// `bends` is the plane in which each limb bends (see [`bend_planes`]).
 fn aims_of(
     points: &[Option<Vec3>; POINTS],
     hands: Option<&[Option<HandShape>; 2]>,
+    bends: &[Option<Vec3>; 4],
     count: usize,
 ) -> Vec<Aim> {
     let mut aims = vec![Aim::default(); count];
@@ -478,14 +592,23 @@ fn aims_of(
             primary: between(p::NECK, shoulder),
             secondary: chest_front,
         };
-        // The elbow bends towards the front of the upper arm: the forearm shows where that is.
+        // The elbow bends towards the front of the upper arm: the plane of the bend shows
+        // where that is.
+        let across = bends[side];
         aims[offset + 1] = Aim {
             primary: upper,
-            secondary: fore.or(chest_front),
+            secondary: across
+                .zip(upper)
+                .map(|(n, u)| n.cross(u))
+                .or(fore)
+                .or(chest_front),
         };
         aims[offset + 2] = Aim {
             primary: fore,
-            secondary: upper.map(|u| -u),
+            secondary: across
+                .zip(fore)
+                .map(|(n, f)| n.cross(f))
+                .or(upper.map(|u| -u)),
         };
         let hand = hands.and_then(|both| both[side].as_ref());
         aims[offset + 3] = hand_aim(hand, fore);
@@ -512,14 +635,19 @@ fn aims_of(
         };
         let thigh = between(hip, knee);
         let shin = between(knee, ankle);
-        // The knee bends forwards: the shin goes back from it.
+        // The knee bends forwards: the shin goes back from it, in the plane of the bend.
+        let across = bends[2 + side];
         aims[offset] = Aim {
             primary: thigh,
-            secondary: shin.map(|s| -s).or(hip_front),
+            secondary: across
+                .zip(thigh)
+                .map(|(n, t)| t.cross(n))
+                .or(shin.map(|s| -s))
+                .or(hip_front),
         };
         aims[offset + 1] = Aim {
             primary: shin,
-            secondary: thigh,
+            secondary: across.zip(shin).map(|(n, s)| s.cross(n)).or(thigh),
         };
         let toes = match (at(big), at(small)) {
             (Some(b), Some(s)) => Some(b.lerp(s, 0.5)),
@@ -544,15 +672,15 @@ fn aims_of(
         let mut next = 22;
         for side in 0..2 {
             let hand = hands.and_then(|both| both[side].as_ref());
-            let thumb_side = hand.map(|h| world_of(h[5] - h[17]));
+            let thumb_side = hand.map(|h| h[5] - h[17]);
             for finger in 0..FINGERS.len() {
                 for segment in 1..=4 {
                     aims[next] = match (hand, segment) {
                         (Some(h), 1..=3) => Aim {
-                            primary: Some(world_of(
+                            primary: Some(
                                 h[hand_landmark(finger, segment + 1)]
                                     - h[hand_landmark(finger, segment)],
-                            )),
+                            ),
                             secondary: thumb_side,
                         },
                         _ => Aim::default(),
@@ -565,18 +693,13 @@ fn aims_of(
     aims
 }
 
-/// A direction of the hand model (camera frame) in the world frame.
-fn world_of(v: Vec3) -> Vec3 {
-    Vec3::new(v.x, -v.y, -v.z)
-}
-
 /// The aim of the hand: from the wrist to the middle knuckle, the thumb side as its front; along
 /// the forearm when the hand was not read.
 fn hand_aim(hand: Option<&HandShape>, fore: Option<Vec3>) -> Aim {
     match hand {
         Some(h) => Aim {
-            primary: Some(world_of(h[9] - h[0])),
-            secondary: Some(world_of(h[5] - h[17])),
+            primary: Some(h[9] - h[0]),
+            secondary: Some(h[5] - h[17]),
         },
         None => Aim {
             primary: fore,
