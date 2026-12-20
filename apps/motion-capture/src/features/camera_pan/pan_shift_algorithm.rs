@@ -39,11 +39,23 @@ pub fn small_picture(
     bytes: usize,
     person: &Points,
 ) -> Option<Small> {
+    grey_copy(pixels, size, bytes, person, SMALL_SIDE)
+}
+
+/// A grey copy of a picture like [`small_picture`], whose longer side is `side` pixels (the
+/// picture's own size when it is smaller).
+pub fn grey_copy(
+    pixels: &[u8],
+    size: (usize, usize),
+    bytes: usize,
+    person: &Points,
+    side: usize,
+) -> Option<Small> {
     let (w, h) = size;
     if w == 0 || h == 0 || bytes == 0 || pixels.len() < w * h * bytes {
         return None;
     }
-    let factor = (SMALL_SIDE as f64 / w.max(h) as f64).min(1.0);
+    let factor = (side as f64 / w.max(h) as f64).min(1.0);
     let width = ((w as f64 * factor).round() as usize).max(1);
     let height = ((h as f64 * factor).round() as usize).max(1);
     let mut sum = vec![0.0_f32; width * height];

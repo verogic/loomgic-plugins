@@ -7,7 +7,7 @@ use loomgicplugins_plugin_sdk::{Cancel, Failure};
 use loomgicplugins_work_files::unique_work_file_name;
 use serde_json::{json, Value};
 
-use crate::features::camera_pan::read_camera_pan;
+use crate::features::camera_pan::{read_camera_pan, read_floor_motion};
 use crate::features::cameras::{see_in_3d, Clip};
 use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
@@ -166,12 +166,25 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         None => {
             let pan = read_camera_pan(&video, &main.times_ms, &main.frames, cancel)?;
             let size = (video.width as f64, video.height as f64);
+            let focal = PHONE_FOCAL * size.0.max(size.1);
+            // A camera that is carried shows its own walk in the floor.
+            let floor = read_floor_motion(
+                &video,
+                &main.times_ms,
+                &main.frames,
+                &lifted.scale,
+                options.height,
+                options.camera_height,
+                focal,
+                cancel,
+            )?;
             Some(seen_place(
                 &main.frames,
                 &lifted.scale,
                 size,
-                PHONE_FOCAL * size.0.max(size.1),
+                focal,
                 &pan,
+                floor,
             ))
         }
     };

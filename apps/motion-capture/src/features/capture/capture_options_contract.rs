@@ -22,6 +22,8 @@ pub struct CaptureOptions {
     pub device: DeviceChoice,
     /// The height of the person in metres.
     pub height: f64,
+    /// How far a camera that is carried is over the floor, in metres.
+    pub camera_height: f64,
     pub min_person_score: f32,
     pub most_people: usize,
     /// A model to animate, as loomgic gives a stored file.

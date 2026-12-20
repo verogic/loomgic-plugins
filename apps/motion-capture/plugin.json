@@ -46,7 +46,7 @@
   "actions": {
     "capture": {
       "title": "Capture the motion",
-      "description": "Reads the main person in a video (the one seen longest) and gives their motion as a 3D animation. It finds the keypoints of the body in every picture (the feet with body-feet, the fingers with whole-body), fills short gaps and smooths them, lifts them into 3D from the lengths of the bones (a person of the given height, seen by one camera) or, with camera2 to camera4, places each keypoint where two cameras or more see it (the clips are lined up in time from the motion and the cameras placed from the person alone, with no chart to film), turns them into the rotations of a Mixamo-style skeleton, and keeps a planted foot still on the floor. It gives a GLB on a simple body, a BVH, and with model3d your own model animated. needsDetail says where the person was hard to read, so a flow can make that stretch clearer and run it again with enhanced. Limits: a camera that pans or zooms is not taken out (the body is right, the path over the floor is not); a joint hidden for long is held; depth can flip for a bone that points at the camera, unless another camera sees it; the cameras must stay still.",
+      "description": "Reads the main person in a video (the one seen longest) and gives their motion as a 3D animation. It finds the keypoints of the body in every picture (the feet with body-feet, the fingers with whole-body), fills short gaps and smooths them, lifts them into 3D from the lengths of the bones (a person of the given height, seen by one camera) or, with camera2 to camera4, places each keypoint where two cameras or more see it (the clips are lined up in time from the motion and the cameras placed from the person alone, with no chart to film), turns them into the rotations of a Mixamo-style skeleton, and keeps a planted foot still on the floor. It gives a GLB on a simple body, a BVH, and with model3d your own model animated. needsDetail says where the person was hard to read, so a flow can make that stretch clearer and run it again with enhanced. Limits: with one camera, a camera that turns or is carried is taken out (its walk is read from the floor it shows), a zoom is not (the body is right, the path over the floor is not); a joint hidden for long is held; depth can flip for a bone that points at the camera, unless another camera sees it; the cameras must stay still.",
       "icon": "person",
       "wants": {
         "media": {
@@ -170,6 +170,18 @@
             "description": "In metres. The bones are sized from it, and the depth of each joint is worked out from their lengths, so a closer guess gives a better animation.",
             "x-ui": {
               "group": "everyday",
+              "unit": "m"
+            }
+          },
+          "cameraHeight": {
+            "title": "Height of the camera",
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 3,
+            "default": 1.45,
+            "description": "In metres over the floor. Used only when one camera is carried while it films: its walk is read from the floor it shows, and this height sets how far a floor pixel is. The default is a phone held at the chest.",
+            "x-ui": {
+              "group": "advanced",
               "unit": "m"
             }
           },
