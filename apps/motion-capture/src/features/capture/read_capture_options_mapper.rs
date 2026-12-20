@@ -7,7 +7,8 @@ use super::capture_options_contract::{CaptureOptions, Detail};
 
 /// The params of `capture` as options: `detail` (`body`, `body-feet` or `whole-body`, default
 /// `body-feet`), `quality` (`small` or `medium`, default `medium`), `device` (`auto`, `cpu`, `gpu`
-/// or `gpu:N`), `height` (0.5 to 2.5 m, default 1.7), `minPersonScore` (default 0.5),
+/// or `gpu:N`), `height` (0.5 to 2.5 m, default 1.7), `cameraHeight` (0.3 to 3 m, default 1.45),
+/// `minPersonScore` (default 0.5),
 /// `maxPeople` (default 4), `model3d` (a stored `.glb` file), `boneMapping` (an object),
 /// `enhancedFromMs` (default 0), `depthMap` (default true) and `offsetsMs` (for cameras 2, 3 and
 /// 4, the time in their video of the moment at 0 ms in the first video: up to three numbers or
@@ -112,6 +113,7 @@ pub fn read_capture_options(params: &Value) -> Result<CaptureOptions, Failure> {
         model,
         device,
         height: number(params, "height", 1.7, 0.5, 2.5)?,
+        camera_height: number(params, "cameraHeight", 1.45, 0.3, 3.0)?,
         min_person_score: number(params, "minPersonScore", 0.5, 0.05, 1.0)? as f32,
         most_people: whole_number(params, "maxPeople", 4, 1, 30)? as usize,
         model_3d,
@@ -134,6 +136,7 @@ mod tests {
         assert_eq!(options.detail, Detail::BodyFeet);
         assert_eq!(options.model.name, "rtmpose-medium-feet");
         assert_eq!(options.height, 1.7);
+        assert_eq!(options.camera_height, 1.45);
         assert!(options.depth_map);
         assert!(options.model_3d.is_none());
     }
@@ -153,6 +156,7 @@ mod tests {
             json!({ "detail": "face" }),
             json!({ "quality": "large" }),
             json!({ "height": 4 }),
+            json!({ "cameraHeight": 9 }),
             json!({ "model3d": 3 }),
             json!({ "boneMapping": { "Hips": 1 } }),
             json!({ "offsetsMs": [1, 2, 3, 4] }),

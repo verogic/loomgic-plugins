@@ -35,7 +35,9 @@ pub type HandShape = [Vec3; 21];
 /// person is. With `seen` given (one camera), the path is where the picture shows the hips once
 /// the camera's own turn is taken out, and the body turns back by as much, so that a walk
 /// covers its true ground and a jump leaves the floor. The floor is levelled first, so that a
-/// person who stands straight is upright on it even when the phone pointed up or down.
+/// person who stands straight is upright on it even when the phone pointed up or down. When the
+/// camera was carried and the floor followed ([`Seen::floor`]), the place of the hips is levelled
+/// with the camera's tilt in its picture, turned, and moved with the camera.
 ///
 /// What a body cannot do is taken out on the way: the arms are kept out of the torso and the legs
 /// out of each other (moved in depth only), and each joint's turn against its parent is brought
@@ -48,7 +50,8 @@ pub type HandShape = [Vec3; 21];
 /// - `lifted`: the 3D points of each picture (camera frame).
 /// - `hands`: the left and the right hand of each picture, when the hands were read.
 /// - `height`: the height of the person in metres.
-/// - `seen`: what the camera shows of where the person is (see [`seen_place`]), when one camera that stands still took the video; `None` otherwise.
+/// - `seen`: what the camera shows of where the person is (see [`seen_place`]), when one camera
+///   took the video; `None` otherwise.
 ///
 /// # Returns
 ///
@@ -70,9 +73,27 @@ pub fn pose_motion(
         let hips = smooth_seen(times_ms, &seen.hips)
             .iter()
             .zip(&seen.turn)
-            .map(|(v, turn)| {
+            .enumerate()
+            .map(|(t, (v, turn))| {
+                // With the floor tracked, the camera's own tilt levels the place first, and the
+                // camera's place over the floor is added after its turn.
+                let v = match &seen.floor {
+                    Some(floor) => {
+                        let (sin, cos) = floor.tilt[t].sin_cos();
+                        Vec3::new(v.x, v.y * cos + v.z * sin, v.z * cos - v.y * sin)
+                    }
+                    None => *v,
+                };
                 let (sin, cos) = turn.sin_cos();
-                Vec3::new(v.x * cos + v.z * sin, v.y, v.z * cos - v.x * sin)
+                let turned = Vec3::new(v.x * cos + v.z * sin, v.y, v.z * cos - v.x * sin);
+                match &seen.floor {
+                    Some(floor) => Vec3::new(
+                        turned.x + floor.place[t].0,
+                        turned.y,
+                        turned.z + floor.place[t].1,
+                    ),
+                    None => turned,
+                }
             })
             .collect::<Vec<Vec3>>();
         (hips, seen)
@@ -141,7 +162,11 @@ pub fn pose_motion(
         .map(|rotations| skeleton_feet(&joints, rotations, height))
         .collect();
     let root = match seen {
-        Some((hips, seen)) => seen_path(times_ms, (&hips, seen), tilt, &feet, height),
+        Some((hips, seen)) => {
+            // A tracked floor levelled the places already.
+            let tilt = if seen.floor.is_some() { 0.0 } else { tilt };
+            seen_path(times_ms, (&hips, seen), tilt, &feet, height)
+        }
         None => root_path(&feet, height),
     };
     Motion {
@@ -168,6 +193,8 @@ pub fn pose_motion(
 /// - `pan`: for each picture, how far the background moved in the picture since the first one,
 ///   in pixels (to the right, down); zeros for a camera that stands still. A shift sideways is
 ///   read as a camera that turns where it stands; a shift up or down is taken out of the height.
+/// - `floor`: the camera's own motion over the floor, when the floor was followed; its turn
+///   then stands in place of the one that `pan` gives.
 ///
 /// # Returns
 ///
@@ -178,6 +205,7 @@ pub fn seen_place(
     size: (f64, f64),
     focal: f64,
     pan: &[(f64, f64)],
+    floor: Option<FloorSeen>,
 ) -> Seen {
     // How far the camera's picture moved down over the background, in metres where the person is.
     let mut lowered = 0.0;
@@ -203,9 +231,13 @@ pub fn seen_place(
         .collect();
     Seen {
         hips,
-        turn: pan.iter().map(|pan| -pan.0 / focal).collect(),
+        turn: match &floor {
+            Some(floor) => floor.turn.clone(),
+            None => pan.iter().map(|pan| -pan.0 / focal).collect(),
+        },
         ankles,
         scale: scale.to_vec(),
+        floor,
     }
 }
 
@@ -222,6 +254,23 @@ pub struct Seen {
     pub ankles: Vec<[Option<(f64, f64)>; 2]>,
     /// The pixels per metre of each picture.
     pub scale: Vec<f64>,
+    /// The camera's own motion over the floor, when the floor was tracked.
+    pub floor: Option<FloorSeen>,
+}
+
+/// The motion of a camera that is carried, from the floor it shows.
+pub struct FloorSeen {
+    /// For each picture, where the camera is over the floor since the first picture, in metres:
+    /// to the right of the first picture, and away from it.
+    pub place: Vec<(f64, f64)>,
+    /// For each picture, how far the camera turned to its right since the first picture, in
+    /// radians.
+    pub turn: Vec<f64>,
+    /// For each picture, how far the camera looks down, in radians.
+    pub tilt: Vec<f64>,
+    /// For each picture, where the left and the right foot are over the floor, in metres in the
+    /// same frame, when they were seen.
+    pub feet: Vec<[Option<(f64, f64)>; 2]>,
 }
 
 /// The places the camera sees the hips at, smoothed: the distance below 1 Hz, because the scale
@@ -303,9 +352,16 @@ fn seen_path(
             }
             let dt = (times_ms[b] - times_ms[a]) as f64 / 1000.0;
             (0..2)
-                .filter_map(|i| {
-                    let (from, to) = (shown.ankles[a][i]?, shown.ankles[b][i]?);
-                    (dt > 0.0).then(|| (to.0 - from.0).hypot(to.1 - from.1) / shown.scale[t] / dt)
+                .filter_map(|i| match &shown.floor {
+                    Some(floor) => {
+                        let (from, to) = (floor.feet[a][i]?, floor.feet[b][i]?);
+                        (dt > 0.0).then(|| (to.0 - from.0).hypot(to.1 - from.1) / dt)
+                    }
+                    None => {
+                        let (from, to) = (shown.ankles[a][i]?, shown.ankles[b][i]?);
+                        (dt > 0.0)
+                            .then(|| (to.0 - from.0).hypot(to.1 - from.1) / shown.scale[t] / dt)
+                    }
                 })
                 .fold(0.0, f64::max)
         })
@@ -589,7 +645,7 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
         ],
     ];
     let ankle_height = 0.039 * height;
-    let lowest = |frame: &[Option<Vec3>; POINTS], foot: usize| -> Option<(f64, Vec3)> {
+    let lowest = |frame: &[Option<Vec3>; POINTS], foot: usize| -> Option<(f64, Vec3, usize)> {
         FEET[foot]
             .iter()
             .filter_map(|&i| {
@@ -601,6 +657,7 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
                             v.y
                         },
                         v,
+                        i,
                     )
                 })
             })
@@ -608,13 +665,14 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
     };
     let mut path = Vec::with_capacity(world.len());
     let mut place = Vec3::default();
-    let mut carrying: Option<(usize, Vec3)> = None;
+    // The foot that carries, its lowest point, and where that point was over the floor.
+    let mut carrying: Option<(usize, usize, Vec3)> = None;
     for frame in world {
         let feet = [lowest(frame, 0), lowest(frame, 1)];
         let floor = feet
             .iter()
             .flatten()
-            .map(|(y, _)| *y)
+            .map(|(y, _, _)| *y)
             .fold(f64::INFINITY, f64::min);
         let lift = if floor.is_finite() {
             -floor
@@ -629,25 +687,28 @@ fn root_path(world: &[[Option<Vec3>; POINTS]], height: f64) -> Vec<Vec3> {
             [None, None] => None,
         };
         let chosen = match (carrying, lower) {
-            (Some((foot, _)), Some(new)) if foot != new => {
+            (Some((foot, _, _)), Some(new)) if foot != new => {
                 let (a, b) = (feet[foot].map(|f| f.0), feet[new].map(|f| f.0));
                 match (a, b) {
                     (Some(a), Some(b)) if a - b < 0.02 * height => foot,
                     _ => new,
                 }
             }
-            (Some((foot, _)), _) => foot,
+            (Some((foot, _, _)), _) => foot,
             (None, Some(new)) => new,
             (None, None) => 0,
         };
-        if let Some((_, spot)) = feet[chosen] {
+        if let Some((_, spot, lowest)) = feet[chosen] {
             let ground = Vec3::new(spot.x, 0.0, spot.z);
-            if let Some((foot, before)) = carrying {
+            if let Some((foot, point, before)) = carrying {
                 if foot == chosen {
-                    place = place - (ground - before);
+                    // The hips move as the point that stood moves; when another point of the
+                    // foot is the lowest now (heel to toe), it carries from here on.
+                    let same = frame[point].map_or(ground, |v| Vec3::new(v.x, 0.0, v.z));
+                    place = place - (same - before);
                 }
             }
-            carrying = Some((chosen, ground));
+            carrying = Some((chosen, lowest, ground));
         }
         path.push(Vec3::new(place.x, lift, place.z));
     }
@@ -727,6 +788,7 @@ mod tests {
                 .map(|t| [Some((300.0, 900.0 + step * t as f64)); 2])
                 .collect(),
             scale: scale.clone(),
+            floor: None,
         };
         let lifted = Lifted {
             points: vec![frame; 60],
@@ -747,10 +809,97 @@ mod tests {
         frame[p::MID_HIP].x = 240.0;
         // The background moves 300 pixels to the left.
         let pan: Vec<(f64, f64)> = (0..31).map(|t| (-10.0 * t as f64, 0.0)).collect();
-        let seen = seen_place(&[frame; 31], &[300.0; 31], (480.0, 850.0), 600.0, &pan);
+        let seen = seen_place(
+            &[frame; 31],
+            &[300.0; 31],
+            (480.0, 850.0),
+            600.0,
+            &pan,
+            None,
+        );
         // 300 pixels at a focal length of 600: half a radian to the right.
         assert!((seen.turn[30] - 0.5).abs() < 1e-9, "{}", seen.turn[30]);
         assert_eq!(seen.ankles[30][0], Some((600.0, 500.0)));
+    }
+
+    #[test]
+    fn a_floor_that_was_followed_gives_the_turn_of_the_camera() {
+        let frame = [Point2 {
+            x: 300.0,
+            y: 500.0,
+            score: 1.0,
+        }; POINTS];
+        let floor = FloorSeen {
+            place: vec![(0.0, 0.0); 3],
+            turn: vec![0.0, 0.1, 0.2],
+            tilt: vec![0.0; 3],
+            feet: vec![[None; 2]; 3],
+        };
+        // The background says 0.5 rad; the floor is believed.
+        let pan = [(0.0, 0.0), (-150.0, 0.0), (-300.0, 0.0)];
+        let seen = seen_place(
+            &[frame; 3],
+            &[300.0; 3],
+            (480.0, 850.0),
+            600.0,
+            &pan,
+            Some(floor),
+        );
+        assert_eq!(seen.turn, vec![0.0, 0.1, 0.2]);
+    }
+
+    #[test]
+    fn a_person_who_walks_beside_a_carried_camera_covers_the_ground_of_the_camera() {
+        // The camera shows the person at one place, 5 m ahead, for two seconds, while it is
+        // carried 2 m to its right; the floor shows the feet move with it.
+        let h = 1.7;
+        let mut frame = [None; POINTS];
+        let put = |x: f64, y: f64| Some(Vec3::new(x * h, -y * h, 0.0));
+        frame[p::MID_HIP] = put(0.0, 0.53);
+        frame[p::LEFT_HIP] = put(0.085, 0.53);
+        frame[p::RIGHT_HIP] = put(-0.085, 0.53);
+        frame[p::NECK] = put(0.0, 0.818);
+        frame[p::LEFT_SHOULDER] = put(0.13, 0.818);
+        frame[p::RIGHT_SHOULDER] = put(-0.13, 0.818);
+        frame[p::LEFT_KNEE] = put(0.085, 0.285);
+        frame[p::LEFT_ANKLE] = put(0.085, 0.039);
+        frame[p::RIGHT_KNEE] = put(-0.085, 0.285);
+        frame[p::RIGHT_ANKLE] = put(-0.085, 0.039);
+        let carried = |t: usize| 2.0 * t as f64 / 59.0;
+        let seen = |floor: Option<FloorSeen>| Seen {
+            hips: vec![Vec3::new(0.0, 0.0, 5.0); 60],
+            turn: vec![0.0; 60],
+            ankles: vec![[Some((300.0, 900.0)); 2]; 60],
+            scale: vec![200.0; 60],
+            floor,
+        };
+        let floor = FloorSeen {
+            place: (0..60).map(|t| (carried(t), 0.0)).collect(),
+            turn: vec![0.0; 60],
+            tilt: vec![0.0; 60],
+            feet: (0..60)
+                .map(|t| {
+                    [
+                        Some((carried(t) + 0.14, 5.0)),
+                        Some((carried(t) - 0.14, 5.0)),
+                    ]
+                })
+                .collect(),
+        };
+        let lifted = Lifted {
+            points: vec![frame; 60],
+            scale: vec![200.0; 60],
+            off_balance: vec![0.0; 60],
+        };
+        let times: Vec<u64> = (0..60).map(|t| t * 33).collect();
+        let walked = pose_motion(1, &times, &lifted, None, h, Some(&seen(Some(floor)))).root[59];
+        assert!(
+            (walked.x - 2.0).abs() < 0.1 && walked.z.abs() < 0.1,
+            "{walked:?}"
+        );
+        // With no floor to tell, the same pictures show a person who stands.
+        let stood = pose_motion(1, &times, &lifted, None, h, Some(&seen(None))).root[59];
+        assert!(stood.x.abs() < 0.05, "{stood:?}");
     }
 
     #[test]
