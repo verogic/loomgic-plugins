@@ -14,6 +14,14 @@ const DEAD_ZONE: f64 = 0.05;
 const LEGS_ALIKE: f64 = 0.05;
 /// The fewest pictures a measurement needs; below this the table length is used.
 const ENOUGH: usize = 10;
+/// How long the two bones of one leg look together against the spine, between the keypoints of a
+/// pose model, when a person stands upright and far from the camera.
+const LEGS_TO_SPINE: f64 = 1.45;
+/// How far the legs may be under [`LEGS_TO_SPINE`] in a picture that counts for a measurement, as
+/// a share of it. A phone that looks down at a person close to it shows short legs under a long
+/// spine, and lengths measured there are wrong for the rest of the video. Longer legs are no
+/// fault: a torso that leans towards the camera looks short, and the stature is the measure.
+const IN_PROPORTION: f64 = 0.15;
 
 /// The keypoints that the height of a standing person is measured between: the head top, and the
 /// lowest of the ankles, the heels and the toes.
@@ -38,7 +46,9 @@ const FEET: [usize; 8] = [
 /// 1. The spine (the middle of the hips to the neck) against the whole height, in the pictures
 ///    where the person stands upright: both legs straight and alike in length, and the spine
 ///    within 20° of vertical in the picture (the median of them; of all pictures when fewer than
-///    10 are upright).
+///    10 are upright). A picture counts only when the legs are not shorter against the spine than a
+///    person's are: a phone that is close and looks down shows short legs under a long spine, and
+///    the lengths of such a picture are wrong for the rest of the video.
 /// 2. Each bone against the stature in the same upright pictures, where the legs are straight and
 ///    mostly flat in the picture: the 90th percentile, so that a hip line or a shoulder line seen
 ///    from the side does not count. The stature, not the spine, is the measure, because a torso
@@ -77,7 +87,7 @@ pub fn measure_bone_lengths(
         frames
             .iter()
             .zip(&spine_pixels)
-            .filter(|(frame, _)| !upright_only || upright(frame))
+            .filter(|(frame, _)| !upright_only || measurable(frame))
             .filter_map(|(frame, spine)| Some(stature(frame)? / (*spine)?))
             .filter(|ratio| ratio.is_finite())
             .collect()
@@ -102,7 +112,7 @@ pub fn measure_bone_lengths(
             // towards the camera shortens much less than it shortens the spine.
             let upright_seen: Vec<f64> = frames
                 .iter()
-                .filter(|frame| upright(frame))
+                .filter(|frame| measurable(frame))
                 .filter_map(|frame| Some(pixel_length(frame, a, b)? / stature(frame)? * height))
                 .collect();
             let seen = percentile(upright_seen, 0.9).or_else(|| {
@@ -156,6 +166,25 @@ pub(super) fn upright(frame: &Points) -> bool {
             (p::LEFT_KNEE, p::LEFT_ANKLE),
             (p::RIGHT_KNEE, p::RIGHT_ANKLE),
         )
+}
+
+/// Whether the bones can be measured in a picture: the person stands upright, and the legs are not
+/// shorter against the spine than a person's are. They look shorter when the camera is close and
+/// looks down, which makes every length measured in the picture wrong.
+fn measurable(frame: &Points) -> bool {
+    let leg = |hip: usize, knee: usize, ankle: usize| {
+        Some(pixel_length(frame, hip, knee)? + pixel_length(frame, knee, ankle)?)
+    };
+    let legs = match (
+        leg(p::LEFT_HIP, p::LEFT_KNEE, p::LEFT_ANKLE),
+        leg(p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE),
+    ) {
+        (Some(left), Some(right)) => (left + right) / 2.0,
+        _ => return false,
+    };
+    upright(frame)
+        && pixel_length(frame, p::MID_HIP, p::NECK)
+            .is_some_and(|spine| legs / spine >= LEGS_TO_SPINE * (1.0 - IN_PROPORTION))
 }
 
 /// How far the head top is above the lowest foot keypoint, in pixels.
@@ -244,6 +273,35 @@ mod tests {
             "hips {}",
             lengths[2]
         );
+    }
+
+    #[test]
+    fn pictures_taken_close_from_above_do_not_set_the_lengths() {
+        // Sixty pictures where the legs look a quarter shorter, as a phone held close and pointed
+        // down shows them, then forty from far away.
+        let close = |mut frame: Points| {
+            let hips = frame[p::MID_HIP].y;
+            for point in &mut frame {
+                if point.score > 0.0 && point.y > hips {
+                    point.y = hips + (point.y - hips) * 0.75;
+                }
+            }
+            frame
+        };
+        let frames: Vec<Points> = (0..100)
+            .map(|t| {
+                if t < 60 {
+                    close(standing(0.0))
+                } else {
+                    standing(0.0)
+                }
+            })
+            .collect();
+        let bones = [(p::MID_HIP, p::NECK, 0.288 * H)];
+        let lengths = measure_bone_lengths(&frames, H, &bones);
+        assert!(upright(&frames[0]) && !measurable(&frames[0]));
+        assert!(measurable(&frames[99]));
+        assert!((lengths[0] - 0.35 * H).abs() < 0.01, "spine {}", lengths[0]);
     }
 
     #[test]

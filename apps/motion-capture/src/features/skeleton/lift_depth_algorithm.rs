@@ -41,14 +41,17 @@ enum Rule {
     HeadTop,
 }
 
-/// The limbs, parents before children. Lengths are body-height shares (Drillis and Contini).
+/// The limbs, parents before children. Lengths are body-height shares (Drillis and Contini). The
+/// arms and the head top are not measured from the video, so their shares are the ones between
+/// the keypoints of the pose model, which sit closer together than the joints of the tables: a
+/// table length makes a flat arm look short, and the depth step then turns it towards the camera.
 const LIMBS: [Bone; 20] = [
     bone(p::NECK, p::NOSE, 0.115, Rule::Nose),
-    bone(p::NECK, p::HEAD_TOP, 0.182, Rule::HeadTop),
-    bone(p::LEFT_SHOULDER, p::LEFT_ELBOW, 0.186, Rule::UpperArm),
-    bone(p::LEFT_ELBOW, p::LEFT_WRIST, 0.146, Rule::Forearm),
-    bone(p::RIGHT_SHOULDER, p::RIGHT_ELBOW, 0.186, Rule::UpperArm),
-    bone(p::RIGHT_ELBOW, p::RIGHT_WRIST, 0.146, Rule::Forearm),
+    bone(p::NECK, p::HEAD_TOP, 0.158, Rule::HeadTop),
+    bone(p::LEFT_SHOULDER, p::LEFT_ELBOW, 0.155, Rule::UpperArm),
+    bone(p::LEFT_ELBOW, p::LEFT_WRIST, 0.135, Rule::Forearm),
+    bone(p::RIGHT_SHOULDER, p::RIGHT_ELBOW, 0.155, Rule::UpperArm),
+    bone(p::RIGHT_ELBOW, p::RIGHT_WRIST, 0.135, Rule::Forearm),
     bone(p::LEFT_HIP, p::LEFT_KNEE, 0.245, Rule::Thigh),
     bone(p::LEFT_KNEE, p::LEFT_ANKLE, 0.246, Rule::Shin),
     bone(p::RIGHT_HIP, p::RIGHT_KNEE, 0.245, Rule::Thigh),
@@ -938,10 +941,10 @@ mod tests {
         world[p::RIGHT_SHOULDER] = at(-0.13, 0.288, 0.0);
         world[p::NOSE] = at(0.0, 0.37, 0.06);
         world[p::HEAD_TOP] = at(0.0, 0.47, 0.0);
-        world[p::LEFT_ELBOW] = at(0.15, 0.11, 0.05);
-        world[p::LEFT_WRIST] = at(0.15, 0.0, 0.18);
-        world[p::RIGHT_ELBOW] = at(-0.15, 0.11, 0.05);
-        world[p::RIGHT_WRIST] = at(-0.15, 0.0, 0.18);
+        world[p::LEFT_ELBOW] = at(0.1467, 0.1397, 0.0417);
+        world[p::LEFT_WRIST] = at(0.1467, 0.038, 0.1619);
+        world[p::RIGHT_ELBOW] = at(-0.1467, 0.1397, 0.0417);
+        world[p::RIGHT_WRIST] = at(-0.1467, 0.038, 0.1619);
         world[p::LEFT_KNEE] = at(0.085, -0.245 * bend.cos(), 0.245 * bend.sin());
         world[p::LEFT_ANKLE] = world[p::LEFT_KNEE] + at(0.0, -0.246, 0.0);
         world[p::RIGHT_KNEE] = at(-0.085, -0.245, 0.0);
@@ -1030,7 +1033,7 @@ mod tests {
             .map(|t| {
                 let (mut picture, mut world) = person(-0.3 + f64::from(t) * 0.02, 0.3);
                 let h = 1.7;
-                let behind = world[p::RIGHT_ELBOW] + Vec3::new(0.0, 0.11 * h, 0.1 * h);
+                let behind = world[p::RIGHT_ELBOW] + Vec3::new(0.0, 0.1 * h, 0.091 * h);
                 world[p::RIGHT_WRIST] = behind;
                 picture[p::RIGHT_WRIST] = Point2 {
                     x: 300.0 + behind.x * 200.0,
