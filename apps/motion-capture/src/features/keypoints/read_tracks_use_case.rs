@@ -1,15 +1,16 @@
 use std::path::PathBuf;
 
 use loomgicplugins_body_pose::models::{ModelPaths, ModelSpec};
-use loomgicplugins_body_pose::people::Person;
-use loomgicplugins_body_pose::pose::{find_people, FindSettings};
+use loomgicplugins_body_pose::people::{Keypoint, Person};
+use loomgicplugins_body_pose::pose::{find_people, read_person_again, FindSettings};
 use loomgicplugins_body_pose::tracking::track_people;
 use loomgicplugins_frame_reader::VideoRegion;
 use loomgicplugins_onnx_device::{DeviceChoice, DeviceReport};
 use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
-use crate::features::skeleton::{point as p, Points};
+use crate::features::skeleton::{point as p, Point2, Points, SEEN};
 
+use super::choose_reading_algorithm::choose_reading;
 use super::clean_track_algorithm::{clean_track, to_halpe};
 use super::read_hand_use_case::{read_hand, HandSeen};
 
@@ -52,15 +53,16 @@ pub struct TrackPoints {
     pub sureness: Vec<(f64, f64)>,
 }
 
-/// One person in one picture with the hands read for them.
+/// One person in one picture with every reading of their keypoints, the first one in `person`.
 #[derive(Debug, Clone)]
 struct Seen {
     person: Person,
-    hands: [Option<HandSeen>; 2],
+    readings: Vec<Vec<Keypoint>>,
 }
 
-/// Reads the people of every picture of `video`, follows each through the video, reads their
-/// hands when asked, and cleans each track.
+/// Reads the people of every picture of `video` in several ways, follows each through the video,
+/// chooses the reading to take in each picture, reads their hands there when asked, and cleans
+/// each track.
 ///
 /// # Returns
 ///
@@ -79,7 +81,7 @@ pub fn read_tracks(
         device: settings.device,
         min_score: settings.min_score,
         most: settings.most_people,
-        mirrored: true,
+        mirrored: false,
     };
     let mut frames: Vec<(u64, Vec<Person>)> = Vec::with_capacity(video.frames.len());
     let mut seen: Vec<Vec<Seen>> = Vec::with_capacity(video.frames.len());
@@ -93,75 +95,91 @@ pub fn read_tracks(
         }
         let time = video.frames[index].pts_ms;
         let (rgb, size, factor) = picture_at(video, enhanced, index, time)?;
-        let (mut people, used) = find_people(settings.model, &settings.paths, rgb, size, &find)?;
+        let (people, used) = find_people(settings.model, &settings.paths, rgb, size, &find)?;
         report = used.or(report);
-        let mut with_hands = Vec::with_capacity(people.len());
-        for person in &mut people {
-            let hands = match &settings.hands {
-                Some(model) => [
-                    hand_of(model, settings.device, rgb, size, person, p::LEFT_WRIST, p::LEFT_ELBOW)?,
-                    hand_of(model, settings.device, rgb, size, person, p::RIGHT_WRIST, p::RIGHT_ELBOW)?,
-                ],
-                None => [None, None],
-            };
-            scale_person(person, factor);
-            let hands = hands.map(|hand| hand.map(|h| scale_hand(h, factor)));
-            with_hands.push(Seen {
-                person: person.clone(),
-                hands,
-            });
+        let mut people_seen = Vec::with_capacity(people.len());
+        for mut person in people {
+            let mut readings = read_person_again(
+                settings.model,
+                &settings.paths,
+                settings.device,
+                rgb,
+                size,
+                &person,
+            )?;
+            scale_person(&mut person, factor);
+            for keypoint in readings.iter_mut().flatten() {
+                scale_keypoint(keypoint, factor);
+            }
+            readings.insert(0, person.keypoints.clone());
+            people_seen.push(Seen { person, readings });
         }
-        frames.push((time, people));
-        seen.push(with_hands);
+        frames.push((time, people_seen.iter().map(|s| s.person.clone()).collect()));
+        seen.push(people_seen);
     }
-    let mut tracks: Vec<TrackPoints> = track_people(&frames)
-        .into_iter()
-        .filter(|track| track.samples.len() >= SHORTEST_TRACK)
-        .map(|track| {
-            let first = track.samples[0].frame;
-            let last = track.samples[track.samples.len() - 1].frame;
-            let span = last - first + 1;
-            let mut times_ms = Vec::with_capacity(span);
-            let mut points = Vec::with_capacity(span);
-            let mut hands = Vec::with_capacity(span);
-            let mut sureness = Vec::with_capacity(span);
-            let mut samples = track.samples.iter().peekable();
-            for frame in first..=last {
-                times_ms.push(frames[frame].0);
-                match samples.next_if(|sample| sample.frame == frame) {
-                    Some(sample) => {
-                        let keypoints: Vec<(f64, f64, f64)> = sample
-                            .person
-                            .keypoints
-                            .iter()
-                            .map(|k| (f64::from(k.x), f64::from(k.y), f64::from(k.score)))
-                            .collect();
-                        let mean = keypoints.iter().take(17).map(|k| k.2).sum::<f64>() / 17.0;
-                        sureness.push((mean, f64::from(sample.person.height())));
-                        points.push(to_halpe(&keypoints));
-                        let hand = seen[frame]
-                            .iter()
-                            .find(|s| s.person.bbox == sample.person.bbox)
-                            .map(|s| s.hands.clone())
-                            .unwrap_or([None, None]);
-                        hands.push(hand);
-                    }
-                    None => {
-                        sureness.push((0.0, 0.0));
-                        points.push(to_halpe(&[]));
-                        hands.push([None, None]);
-                    }
+    let mut tracks: Vec<TrackPoints> = Vec::new();
+    for track in track_people(&frames) {
+        if track.samples.len() < SHORTEST_TRACK {
+            continue;
+        }
+        let first = track.samples[0].frame;
+        let last = track.samples[track.samples.len() - 1].frame;
+        let span = last - first + 1;
+        let mut times_ms = Vec::with_capacity(span);
+        let mut readings: Vec<Vec<Points>> = Vec::with_capacity(span);
+        let mut sureness = Vec::with_capacity(span);
+        let mut samples = track.samples.iter().peekable();
+        for frame in first..=last {
+            times_ms.push(frames[frame].0);
+            let sample = samples.next_if(|sample| sample.frame == frame);
+            let ways = sample
+                .and_then(|sample| {
+                    seen[frame]
+                        .iter()
+                        .find(|s| s.person.bbox == sample.person.bbox)
+                })
+                .map_or(&[][..], |s| &s.readings);
+            readings.push(ways.iter().map(|way| to_halpe(&numbers(way))).collect());
+            // The whole body, read plain and mirrored, says how sure the network is.
+            let scores: Vec<f64> = ways
+                .iter()
+                .take(2)
+                .flat_map(|way| way.iter().take(17).map(|k| f64::from(k.score)))
+                .collect();
+            let mean = scores.iter().sum::<f64>() / scores.len().max(1) as f64;
+            sureness.push((
+                mean,
+                sample.map_or(0.0, |sample| f64::from(sample.person.height())),
+            ));
+        }
+        let points = choose_reading(&times_ms, &readings);
+        let mut hands = vec![[None, None]; span];
+        if let Some(model) = &settings.hands {
+            for (at, (hands, points)) in hands.iter_mut().zip(&points).enumerate() {
+                if cancel.is_cancelled() {
+                    return Err(Failure::named("CANCELLED", "cancelled"));
+                }
+                if at % 10 == 0 {
+                    cancel.progress(&format!("hands: {at} of {span} pictures"));
+                }
+                let (rgb, size, factor) = picture_at(video, enhanced, first + at, times_ms[at])?;
+                for (hand, (wrist, elbow)) in hands.iter_mut().zip([
+                    (p::LEFT_WRIST, p::LEFT_ELBOW),
+                    (p::RIGHT_WRIST, p::RIGHT_ELBOW),
+                ]) {
+                    let limb = [points[wrist], points[elbow]];
+                    *hand = hand_of(model, settings.device, rgb, size, limb, factor)?;
                 }
             }
-            TrackPoints {
-                person: track.id,
-                frames: clean_track(&times_ms, &points),
-                times_ms,
-                hands,
-                sureness,
-            }
-        })
-        .collect();
+        }
+        tracks.push(TrackPoints {
+            person: track.id,
+            frames: clean_track(&times_ms, &points),
+            times_ms,
+            hands,
+            sureness,
+        });
+    }
     tracks.sort_by_key(|track| std::cmp::Reverse(track.frames.len()));
     Ok((tracks, report))
 }
@@ -178,7 +196,10 @@ fn picture_at<'a>(
     time: u64,
 ) -> Result<Picture<'a>, Failure> {
     if let Some(copy) = enhanced {
-        let wanted = copy.use_ms.iter().any(|&(from, to)| (from..=to).contains(&time));
+        let wanted = copy
+            .use_ms
+            .iter()
+            .any(|&(from, to)| (from..=to).contains(&time));
         if wanted && time >= copy.from_ms {
             let inside = time - copy.from_ms;
             let nearest = copy
@@ -186,7 +207,9 @@ fn picture_at<'a>(
                 .frames
                 .iter()
                 .enumerate()
-                .min_by_key(|(_, frame)| frame.pts_ms.abs_diff(inside + copy.video.frames[0].pts_ms));
+                .min_by_key(|(_, frame)| {
+                    frame.pts_ms.abs_diff(inside + copy.video.frames[0].pts_ms)
+                });
             if let Some((at, frame)) = nearest {
                 if frame.pts_ms.abs_diff(inside + copy.video.frames[0].pts_ms) <= 50 {
                     if let Some(rgb) = copy.video.pixels(at) {
@@ -203,42 +226,46 @@ fn picture_at<'a>(
     Ok((rgb, (video.width, video.height), 1.0))
 }
 
-/// The hand of `person` at `wrist`, when the wrist and the elbow are seen.
+/// The hand at the end of `limb` (its wrist and its elbow, in the video's pixels), when both are
+/// seen, in the video's pixels. `factor` brings the picture's pixels to the video's.
 fn hand_of(
     model: &std::path::Path,
     device: DeviceChoice,
     rgb: &[u8],
     size: (usize, usize),
-    person: &Person,
-    wrist: usize,
-    elbow: usize,
+    limb: [Point2; 2],
+    factor: f64,
 ) -> Result<Option<HandSeen>, Failure> {
-    match (person.joint(wrist), person.joint(elbow)) {
-        (Some(w), Some(e)) => read_hand(
-            model,
-            device,
-            rgb,
-            size,
-            (f64::from(w.x), f64::from(w.y)),
-            (f64::from(e.x), f64::from(e.y)),
-        ),
-        _ => Ok(None),
+    if limb.iter().any(|point| point.score < SEEN) {
+        return Ok(None);
     }
+    let [wrist, elbow] = limb.map(|point| (point.x / factor, point.y / factor));
+    let hand = read_hand(model, device, rgb, size, wrist, elbow)?;
+    Ok(hand.map(|hand| scale_hand(hand, factor)))
+}
+
+/// The keypoints as `(x, y, score)`.
+fn numbers(keypoints: &[Keypoint]) -> Vec<(f64, f64, f64)> {
+    keypoints
+        .iter()
+        .map(|k| (f64::from(k.x), f64::from(k.y), f64::from(k.score)))
+        .collect()
 }
 
 /// The person in the video's pixels, when it was read in a clearer copy of another size.
 fn scale_person(person: &mut Person, factor: f64) {
-    if (factor - 1.0).abs() < 1e-9 {
-        return;
-    }
-    let f = factor as f32;
     for keypoint in &mut person.keypoints {
-        keypoint.x *= f;
-        keypoint.y *= f;
+        scale_keypoint(keypoint, factor);
     }
     for value in &mut person.bbox {
-        *value *= f;
+        *value *= factor as f32;
     }
+}
+
+/// The keypoint in the video's pixels, when it was read in a clearer copy of another size.
+fn scale_keypoint(keypoint: &mut Keypoint, factor: f64) {
+    keypoint.x *= factor as f32;
+    keypoint.y *= factor as f32;
 }
 
 /// The hand in the video's pixels (its shape in metres does not change).

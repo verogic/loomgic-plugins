@@ -65,8 +65,9 @@ pub fn clean_track(times_ms: &[u64], frames: &[Points]) -> Vec<Points> {
     let size = person_size(frames);
     let filter = OneEuro {
         min_cutoff: 2.0,
-        beta: 1.5 / size.max(1.0),
-        d_cutoff: 1.0,
+        // A strike is over in three or four pictures: the filter opens within one of them.
+        beta: 4.0 / size.max(1.0),
+        d_cutoff: 6.0,
     };
     let mut out = frames.to_vec();
     for joint in 0..POINTS {
@@ -122,7 +123,7 @@ pub fn clean_track(times_ms: &[u64], frames: &[Points]) -> Vec<Points> {
 
 /// The typical height of the person in pixels: the median distance from the neck to the middle
 /// of the hips, times three.
-fn person_size(frames: &[Points]) -> f64 {
+pub(super) fn person_size(frames: &[Points]) -> f64 {
     let mut lengths: Vec<f64> = frames
         .iter()
         .filter(|f| f[p::NECK].score >= SEEN && f[p::MID_HIP].score >= SEEN)

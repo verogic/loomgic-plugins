@@ -1,6 +1,8 @@
 //! The keypoints of the people in a video: the body of each person in every picture, their hands
-//! when asked, each person followed through the video and cleaned.
+//! when asked, each person followed through the video, the best of several readings chosen and
+//! cleaned.
 
+mod choose_reading_algorithm;
 mod clean_track_algorithm;
 mod hand_crop_algorithm;
 mod read_hand_use_case;
