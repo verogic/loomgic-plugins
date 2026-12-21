@@ -366,7 +366,7 @@ pub fn see_in_3d(
 ) -> Result<SeenIn3d, String> {
     let lifts: Vec<Lifted> = clips
         .iter()
-        .map(|clip| lift_depth(clip.times_ms, clip.frames, height, None))
+        .map(|clip| lift_depth(clip.times_ms, clip.frames, height, None, None))
         .collect();
     let mut lined: Vec<Option<f64>> = vec![None; clips.len()];
     let mut agreements = vec![None; clips.len()];
@@ -598,7 +598,7 @@ mod tests {
             .collect();
         let lifts: Vec<Lifted> = clips
             .iter()
-            .map(|clip| lift_depth(clip.times_ms, clip.frames, H, None))
+            .map(|clip| lift_depth(clip.times_ms, clip.frames, H, None, None))
             .collect();
         // The scan steps by 200 ms, so the nearest offset it gives may be 100 ms or more away.
         let (offset, miss, _) = paired(&clips, &lifts, 300.0 + 160.0, 1, H).unwrap();

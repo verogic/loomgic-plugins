@@ -110,6 +110,12 @@ const LEGS: [usize; 4] = [6, 7, 8, 9];
 /// The nearness difference (in shares of the person's spread) from which the depth map counts in
 /// full; a smaller difference counts in proportion.
 const MAP_CLEAR: f64 = 0.3;
+/// How much a bone costs when it points along the line of sight against the depths of the depth
+/// model for keypoints (see [`learned_cost`]).
+const LEARNED: f64 = 8.0;
+/// The depth difference between the two ends of a bone, as a share of the body height, from which
+/// the depth model for keypoints counts in full; a smaller difference counts in proportion.
+const LEARNED_CLEAR: f64 = 0.15;
 /// The cosines of the largest bends of the knee (160°) and the elbow (150°), and how much more a
 /// bend past them costs (their range is short, so the cost rises fast).
 const KNEE_FOLD: f64 = -0.94;
@@ -153,6 +159,51 @@ struct Torso {
     forward: Vec3,
 }
 
+/// The lengths in metres of the bones that lie flat in the picture often enough to be measured
+/// (the hip line, the shoulder line, the spine, then the thighs and the shins as in [`LEGS`]), and
+/// the same bones as (from, to, length) for [`estimate_scale`]. The others (the arms, often held
+/// in front, the head, the feet) keep their table lengths.
+fn measured_bones(frames: &[Points], height: f64) -> (Vec<f64>, Vec<(usize, usize, f64)>) {
+    let leg = |at: usize| (LIMBS[at].parent, LIMBS[at].child, LIMBS[at].length * height);
+    let measured = measure_bone_lengths(
+        frames,
+        height,
+        &[
+            (p::RIGHT_HIP, p::LEFT_HIP, HIP_WIDTH * height),
+            (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, SHOULDER_WIDTH * height),
+            (p::MID_HIP, p::NECK, SPINE * height),
+            leg(6),
+            leg(7),
+            leg(8),
+            leg(9),
+        ],
+    );
+    // The torso, the thighs and the shins set the scale.
+    let checks = (0..7)
+        .map(|at| match at {
+            0 => (p::RIGHT_HIP, p::LEFT_HIP, measured[0]),
+            1 => (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, measured[1]),
+            2 => (p::MID_HIP, p::NECK, measured[2]),
+            _ => (LIMBS[at + 3].parent, LIMBS[at + 3].child, measured[at]),
+        })
+        .collect();
+    (measured, checks)
+}
+
+/// The pixels per metre of each picture of a track, as [`lift_depth`] uses them.
+///
+/// # Parameters
+///
+/// - `frames`: the cleaned keypoints, one entry per picture, in pixels.
+/// - `height`: the height of the person in metres.
+///
+/// # Returns
+///
+/// One scale per picture.
+pub fn picture_scale(frames: &[Points], height: f64) -> Vec<f64> {
+    estimate_scale(frames, &measured_bones(frames, height).1)
+}
+
 /// Lifts the keypoints of a track into 3D for a person `height` metres tall.
 ///
 /// The camera is taken as far away (scaled orthographic): a bone `L` long whose picture is `d`
@@ -175,6 +226,9 @@ struct Torso {
 ///   that the map contradicts costs more in the choice, so the map decides where the rules only
 ///   guess. The torso and the legs do not use it: the floor and the balance decide them better,
 ///   and the map's reading of the feet near the floor would tip the floor.
+/// - `learned`: when the depth model for keypoints ran, the depth in metres of each keypoint in
+///   each picture against the middle of the hips (larger is farther from the camera). A bone of
+///   the torso, a leg, an arm, the head or a foot that points against it costs more in the choice.
 ///
 /// # Returns
 ///
@@ -184,37 +238,14 @@ pub fn lift_depth(
     frames: &[Points],
     height: f64,
     nearness: Option<&[[Option<f64>; POINTS]]>,
+    learned: Option<&[[f64; POINTS]]>,
 ) -> Lifted {
-    // The bones that lie flat in the picture often enough to be measured: the torso and the legs.
-    // The others (the arms, often held in front, the head, the feet) keep their table lengths.
-    let leg = |at: usize| (LIMBS[at].parent, LIMBS[at].child, LIMBS[at].length * height);
-    let measured = measure_bone_lengths(
-        frames,
-        height,
-        &[
-            (p::RIGHT_HIP, p::LEFT_HIP, HIP_WIDTH * height),
-            (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, SHOULDER_WIDTH * height),
-            (p::MID_HIP, p::NECK, SPINE * height),
-            leg(6),
-            leg(7),
-            leg(8),
-            leg(9),
-        ],
-    );
+    let (measured, checks) = measured_bones(frames, height);
     let torso_lengths = [measured[0], measured[1], measured[2]];
     let mut lengths: Vec<f64> = LIMBS.iter().map(|limb| limb.length * height).collect();
     lengths[6..10].copy_from_slice(&measured[3..7]);
-    // The torso, the thighs and the shins set the scale.
-    let checks: Vec<(usize, usize, f64)> = (0..7)
-        .map(|at| match at {
-            0 => (p::RIGHT_HIP, p::LEFT_HIP, measured[0]),
-            1 => (p::RIGHT_SHOULDER, p::LEFT_SHOULDER, measured[1]),
-            2 => (p::MID_HIP, p::NECK, measured[2]),
-            _ => (LIMBS[at + 3].parent, LIMBS[at + 3].child, measured[at]),
-        })
-        .collect();
     let scale = estimate_scale(frames, &checks);
-    let torsos = solve_torso(frames, &scale, height, torso_lengths);
+    let torsos = solve_torso(frames, &scale, height, torso_lengths, learned);
     let mut points: Vec<[Option<Vec3>; POINTS]> = frames
         .iter()
         .zip(&scale)
@@ -233,7 +264,7 @@ pub fn lift_depth(
             &scale,
             (height, up),
             &lengths,
-            &frames_torso,
+            (&frames_torso, learned),
             &mut trial,
         );
         let Some(slope) = floor_slope(&trial, height) else {
@@ -253,7 +284,7 @@ pub fn lift_depth(
                 &scale,
                 (height, up),
                 &lengths,
-                &frames_torso,
+                (&frames_torso, learned),
                 &mut points,
             );
         }
@@ -263,7 +294,7 @@ pub fn lift_depth(
                 &scale,
                 (height, &lengths),
                 *arm,
-                nearness,
+                (nearness, learned),
                 &frames_torso,
                 &mut points,
             );
@@ -277,7 +308,7 @@ pub fn lift_depth(
             &scale,
             height,
             (limb, length),
-            nearness,
+            (nearness, learned),
             &frames_torso,
             &mut points,
         );
@@ -409,6 +440,7 @@ fn solve_torso(
     scale: &[f64],
     height: f64,
     lengths: [f64; 3],
+    learned: Option<&[[f64; POINTS]]>,
 ) -> Vec<(Torso, [f64; 3])> {
     const SIGNS: [f64; 2] = [1.0, -1.0];
     let states: Vec<[f64; 3]> = SIGNS
@@ -438,14 +470,28 @@ fn solve_torso(
         .zip(scale)
         .map(|(frame, &s)| states.iter().map(|state| bones(frame, s, state)).collect())
         .collect();
+    const ENDS: [(usize, usize); 3] = [
+        (p::RIGHT_HIP, p::LEFT_HIP),
+        (p::RIGHT_SHOULDER, p::LEFT_SHOULDER),
+        (p::MID_HIP, p::NECK),
+    ];
     let unary: Vec<Vec<f64>> = frames
         .iter()
         .zip(scale)
         .zip(&candidates)
-        .map(|((frame, &s), options)| {
+        .enumerate()
+        .map(|(t, ((frame, &s), options))| {
+            let depths = learned.and_then(|all| all.get(t));
             options
                 .iter()
-                .map(|bones| torso_cost(frame, s, height, bones))
+                .map(|bones| {
+                    let says: f64 = ENDS
+                        .iter()
+                        .zip(bones)
+                        .map(|(&(a, b), &dir)| learned_cost(depths, a, b, dir, height))
+                        .sum();
+                    torso_cost(frame, s, height, bones) + says
+                })
                 .collect()
         })
         .collect();
@@ -568,13 +614,21 @@ fn torso_points(
     at
 }
 
+/// What the networks say about the depths of a track, when they ran: how near each keypoint is in
+/// each picture from the depth map, and the depth of each keypoint from the depth model for
+/// keypoints (see [`lift_depth`]).
+type Evidence<'a> = (
+    Option<&'a [[Option<f64>; POINTS]]>,
+    Option<&'a [[f64; POINTS]]>,
+);
+
 /// Chooses the depth sign of one limb for the whole video and places its child keypoint.
 fn solve_limb(
     frames: &[Points],
     scale: &[f64],
     height: f64,
     (limb, length): (&Bone, f64),
-    nearness: Option<&[[Option<f64>; POINTS]]>,
+    (nearness, learned): Evidence,
     torsos: &[Torso],
     points: &mut [[Option<Vec3>; POINTS]],
 ) {
@@ -592,11 +646,13 @@ fn solve_limb(
         .map(|t| {
             let weight = frames[t][limb.child].score.clamp(0.1, 1.0);
             let near = nearness.and_then(|all| all.get(t));
+            let depths = learned.and_then(|all| all.get(t));
             candidates[t]
                 .iter()
                 .map(|&dir| {
                     (rule_cost(limb, dir, &torsos[t], &points[t], height)
-                        + map_cost(near, limb.parent, limb.child, dir))
+                        + map_cost(near, limb.parent, limb.child, dir)
+                        + learned_cost(depths, limb.parent, limb.child, dir, height))
                         * weight
                 })
                 .collect()
@@ -647,7 +703,7 @@ fn solve_arm(
     scale: &[f64],
     (height, lengths): (f64, &[f64]),
     arm: [usize; 2],
-    nearness: Option<&[[Option<f64>; POINTS]]>,
+    (nearness, learned): Evidence,
     torsos: &[Torso],
     points: &mut [[Option<Vec3>; POINTS]],
 ) {
@@ -692,6 +748,7 @@ fn solve_arm(
     let unary: Vec<Vec<f64>> = (0..frames.len())
         .map(|t| {
             let near = nearness.and_then(|all| all.get(t));
+            let depths = learned.and_then(|all| all.get(t));
             (0..4)
                 .map(|state| {
                     let (at, sides) = &ways[t][state];
@@ -703,7 +760,8 @@ fn solve_arm(
                             let dir = candidates[t][k][sign_of(state, k)];
                             let weight = frames[t][bone.child].score.clamp(0.1, 1.0);
                             (rule_cost(bone, dir, &torsos[t], at, height)
-                                + map_cost(near, bone.parent, bone.child, dir))
+                                + map_cost(near, bone.parent, bone.child, dir)
+                                + learned_cost(depths, bone.parent, bone.child, dir, height))
                                 * weight
                         })
                         .sum();
@@ -777,7 +835,7 @@ fn solve_legs(
     scale: &[f64],
     (height, up): (f64, Vec3),
     lengths: &[f64],
-    torsos: &[Torso],
+    (torsos, learned): (&[Torso], Option<&[[f64; POINTS]]>),
     points: &mut [[Option<Vec3>; POINTS]],
 ) {
     let candidates: Vec<[[Vec3; 2]; 4]> = frames
@@ -811,6 +869,7 @@ fn solve_legs(
         .unwrap_or(Vec3::new(0.0, 0.0, 1.0));
     let unary: Vec<Vec<f64>> = (0..frames.len())
         .map(|t| {
+            let depths = learned.and_then(|all| all.get(t));
             (0..16)
                 .map(|state| {
                     let at = placed(t, state);
@@ -821,7 +880,9 @@ fn solve_legs(
                             let bone = &LIMBS[leg];
                             let dir = candidates[t][k][sign_of(state, k)];
                             let weight = frames[t][bone.child].score.clamp(0.1, 1.0);
-                            (rule_cost(bone, dir, &torsos[t], &at, height) + lean_cost(dir, sight))
+                            (rule_cost(bone, dir, &torsos[t], &at, height)
+                                + lean_cost(dir, sight)
+                                + learned_cost(depths, bone.parent, bone.child, dir, height))
                                 * weight
                         })
                         .sum();
@@ -930,6 +991,23 @@ fn map_cost(near: Option<&[Option<f64>; POINTS]>, a: usize, b: usize, dir: Vec3)
     // In the camera frame z points away: a bone whose end is nearer has a negative z.
     if unit.z * says > 0.0 {
         MAP * (says.abs() / MAP_CLEAR).min(1.0) * unit.z.abs()
+    } else {
+        0.0
+    }
+}
+
+/// What a bone direction from keypoint `a` to `b` costs against the depths that the depth model
+/// for keypoints gives for its picture (`depths`, in metres, larger is farther): a bone that
+/// points away from the camera where the model puts its end nearer (or the other way round) costs
+/// up to [`LEARNED`], more the more it points along the line of sight and the larger the depth
+/// difference of the model is against [`LEARNED_CLEAR`] of the body `height`.
+fn learned_cost(depths: Option<&[f64; POINTS]>, a: usize, b: usize, dir: Vec3, height: f64) -> f64 {
+    let (Some(depths), Some(unit)) = (depths, dir.normalized()) else {
+        return 0.0;
+    };
+    let says = depths[b] - depths[a];
+    if unit.z * says < 0.0 {
+        LEARNED * (says.abs() / (LEARNED_CLEAR * height)).min(1.0) * unit.z.abs()
     } else {
         0.0
     }
@@ -1133,12 +1211,42 @@ mod tests {
                 })
                 .fold(0.0, f64::max)
         };
-        let guessed = error(&lift_depth(&times, &pictures, 1.7, None));
-        let measured = error(&lift_depth(&times, &pictures, 1.7, Some(&nearness)));
+        let guessed = error(&lift_depth(&times, &pictures, 1.7, None, None));
+        let measured = error(&lift_depth(&times, &pictures, 1.7, Some(&nearness), None));
+        // The depth model for keypoints decides it as well, without the map.
+        let depths: Vec<[f64; POINTS]> = frames
+            .iter()
+            .map(|(_, world)| std::array::from_fn(|i| world[i].z - world[p::MID_HIP].z))
+            .collect();
+        let learned = error(&lift_depth(&times, &pictures, 1.7, None, Some(&depths)));
+        assert!(
+            learned < 0.05,
+            "the worst wrist depth error with the depth model was {learned} m"
+        );
         assert!(guessed > 0.15, "the rules alone got it right: {guessed}");
         assert!(
             measured < 0.05,
             "the worst wrist depth error with the map was {measured} m"
+        );
+    }
+
+    #[test]
+    fn a_bone_against_the_depth_model_costs_more_the_clearer_the_model_is() {
+        let mut depths = [0.0; POINTS];
+        depths[p::LEFT_KNEE] = -0.3;
+        let away = Vec3::new(0.0, 0.3, 0.3);
+        let near = Vec3::new(0.0, 0.3, -0.3);
+        let cost = |depths: &[f64; POINTS], dir| {
+            learned_cost(Some(depths), p::LEFT_HIP, p::LEFT_KNEE, dir, 1.7)
+        };
+        assert_eq!(cost(&depths, near), 0.0);
+        let clear = cost(&depths, away);
+        assert!((clear - LEARNED * (0.5_f64).sqrt()).abs() < 1e-9, "{clear}");
+        depths[p::LEFT_KNEE] = -0.03;
+        assert!(cost(&depths, away) < clear / 5.0);
+        assert_eq!(
+            learned_cost(None, p::LEFT_HIP, p::LEFT_KNEE, away, 1.7),
+            0.0
         );
     }
 
@@ -1192,7 +1300,7 @@ mod tests {
             .collect();
         let pictures: Vec<Points> = frames.iter().map(|(picture, _)| *picture).collect();
         let times: Vec<u64> = (0..pictures.len() as u64).map(|t| t * 33).collect();
-        let lifted = lift_depth(&times, &pictures, 1.7, None);
+        let lifted = lift_depth(&times, &pictures, 1.7, None, None);
         let mut worst: f64 = 0.0;
         for (t, (_, world)) in frames.iter().enumerate() {
             let middle = world[p::MID_HIP];

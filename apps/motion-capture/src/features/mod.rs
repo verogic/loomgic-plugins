@@ -6,6 +6,7 @@ pub mod capture;
 pub mod depth_map;
 pub mod detail;
 pub mod export;
+pub mod keypoint_depth;
 pub mod keypoints;
 pub mod retarget;
 pub mod skeleton;

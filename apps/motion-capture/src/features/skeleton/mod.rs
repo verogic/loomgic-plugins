@@ -15,7 +15,7 @@ mod self_collision_algorithm;
 mod skeleton_model;
 
 pub use join_views_algorithm::join_views;
-pub use lift_depth_algorithm::{lift_depth, Lifted};
+pub use lift_depth_algorithm::{lift_depth, picture_scale, Lifted};
 pub use motion_contract::Motion;
 pub use points_model::{point, Point2, Points, POINTS, SEEN};
 pub use pose_motion_algorithm::{pose_motion, seen_place, FloorSeen, HandShape};
