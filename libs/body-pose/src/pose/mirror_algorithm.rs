@@ -40,6 +40,25 @@ pub fn can_mirror(keypoints: usize) -> bool {
     keypoints == 17 || keypoints == 26
 }
 
+/// The keypoints read in a mirrored picture `width` pixels wide, back in the picture itself: the
+/// places turned, the left and the right keypoints changed over. The list needs a count that
+/// [`can_mirror`] knows.
+pub fn bring_back(mirrored: &[Keypoint], width: usize) -> Vec<Keypoint> {
+    let mut back: Vec<Keypoint> = mirrored
+        .iter()
+        .map(|k| Keypoint {
+            x: width as f32 - k.x,
+            y: k.y,
+            score: k.score,
+        })
+        .collect();
+    let extra: &[(usize, usize)] = if back.len() == 26 { &HALPE_PAIRS } else { &[] };
+    for &(left, right) in COCO_PAIRS.iter().chain(extra) {
+        back.swap(left, right);
+    }
+    back
+}
+
 /// Averages the keypoints read in a picture with those read in its mirror, so that what one
 /// reading got wrong the other often gets right.
 ///
@@ -62,18 +81,7 @@ pub fn average_mirrored(
     if straight.len() != mirrored.len() || !can_mirror(straight.len()) {
         return straight.to_vec();
     }
-    let mut back: Vec<Keypoint> = mirrored
-        .iter()
-        .map(|k| Keypoint {
-            x: width as f32 - k.x,
-            y: k.y,
-            score: k.score,
-        })
-        .collect();
-    let extra: &[(usize, usize)] = if back.len() == 26 { &HALPE_PAIRS } else { &[] };
-    for &(left, right) in COCO_PAIRS.iter().chain(extra) {
-        back.swap(left, right);
-    }
+    let back = bring_back(mirrored, width);
     straight
         .iter()
         .zip(&back)
