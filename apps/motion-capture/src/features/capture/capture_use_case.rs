@@ -12,10 +12,12 @@ use crate::features::cameras::{see_in_3d, Clip};
 use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
+use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::retarget::retarget;
 use crate::features::skeleton::{
-    join_views, lift_depth, point, pose_motion, seen_place, HandShape, Points, POINTS,
+    join_views, lift_depth, picture_scale, point, pose_motion, seen_place, HandShape, Points,
+    POINTS,
 };
 
 use super::capture_options_contract::Detail;
@@ -82,6 +84,7 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     } else {
         None
     };
+    let keypoint_depth_model = locate_keypoint_depth_model(cancel)?;
     let hands = match options.detail {
         Detail::WholeBody => Some(locate_hand_model(cancel)?),
         _ => None,
@@ -120,12 +123,20 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         )?),
         None => None,
     };
+    let keypoint_depths = read_keypoint_depths(
+        &keypoint_depth_model,
+        &main.times_ms,
+        &main.frames,
+        &picture_scale(&main.frames, options.height),
+        options.height,
+    )?;
     cancel.progress("lifting the body into 3D");
     let mut lifted = lift_depth(
         &main.times_ms,
         &main.frames,
         options.height,
         nearness.as_deref(),
+        Some(&keypoint_depths),
     );
     let mut seen_by = None;
     if !more.is_empty() {
