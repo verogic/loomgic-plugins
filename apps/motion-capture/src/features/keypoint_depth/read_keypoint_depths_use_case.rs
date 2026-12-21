@@ -15,7 +15,7 @@ use super::depth_series_algorithm::{depths_at, model_input, CHANNELS};
 /// free for research and commercial use.
 pub const KEYPOINT_DEPTH_MODEL: ModelFile = ModelFile {
     file: "keypoint-depth-e1e8cf7.onnx",
-    url: "TO-BE-HOSTED",
+    url: "https://github.com/verogic/loomgic-plugins/releases/download/motion-capture-models@keypoint-depth-e1e8cf7/keypoint-depth-e1e8cf7.onnx",
     sha256: "e1e8cf79dc9528ceaf4527873c7b665808b2f87142702dd6b900a3df9fd83236",
     bytes: 3_614_674,
 };
@@ -96,5 +96,11 @@ mod tests {
     fn the_model_is_named_with_its_sum_and_size() {
         assert_eq!(KEYPOINT_DEPTH_MODEL.sha256.len(), 64);
         assert!(KEYPOINT_DEPTH_MODEL.file.ends_with(".onnx"));
+        assert!(KEYPOINT_DEPTH_MODEL
+            .url
+            .starts_with("https://github.com/verogic/loomgic-plugins/releases/download/"));
+        assert!(KEYPOINT_DEPTH_MODEL
+            .url
+            .ends_with(KEYPOINT_DEPTH_MODEL.file));
     }
 }
