@@ -3,7 +3,7 @@ use crate::shared::linear_algebra::BandedSquares;
 
 use super::fit_picture_algorithm::{LimbBones, Shown};
 use super::points_model::POINTS;
-use super::self_collision_algorithm::Torso;
+use super::self_collision_algorithm::{LegPart, Torso};
 
 /// The unknowns of one picture: the middle and the end joint of a limb, three axes each.
 const BLOCK: usize = 6;
@@ -39,7 +39,7 @@ const LEG: Slack = Slack {
 const UNSURE: f64 = 0.1;
 /// The length of a bone.
 const BONE: f64 = 0.01;
-/// The way out of the torso.
+/// The way out of the torso or of a leg.
 const TORSO: f64 = 0.01;
 /// How far a joint moves freely in one round.
 const ROUND: f64 = 0.2;
@@ -58,6 +58,11 @@ const ALONG_ARM: [(f64, f64); 7] = [
     (0.25, 0.75),
     (0.0, 1.0),
 ];
+/// The palm, on the line of the forearm past the wrist: with the places of [`ALONG_ARM`] it stays
+/// out of the legs.
+const PALM: (f64, f64) = (-0.35, 1.35);
+/// The legs are fitted before the arms, which stay out of them.
+const ORDER: [usize; 4] = [2, 3, 0, 1];
 
 /// Moves the elbows, the wrists, the knees and the ankles of the whole video at once to where
 /// everything known about them agrees best.
@@ -65,8 +70,9 @@ const ALONG_ARM: [(f64, f64); 7] = [
 /// The steps before run one after the other, and each can undo a part of the one before: an arm
 /// that goes back to its keypoint can go back into the torso. Here one least-squares fit holds all
 /// of it together: each joint is near its keypoint across the picture and near its lifted point
-/// in depth, the bones keep their lengths, no part of an arm is in the torso, and no joint speeds
-/// up without a reason. The poses given are where the fit starts, so an arm in front of the torso
+/// in depth, the bones keep their lengths, no part of an arm is in the torso or in a leg, and no
+/// joint speeds up without a reason. An arm that the camera sees over the middle of a leg comes out
+/// of it on the camera's side. The poses given are where the fit starts, so an arm in front of the torso
 /// stays in front. A limb with a joint missing in a picture is left as it is.
 ///
 /// # Parameters
@@ -86,7 +92,9 @@ pub fn fit_video(
     height: f64,
 ) {
     let torsos: Vec<Option<Torso>> = world.iter().map(Torso::of).collect();
-    for (at, limb) in limbs.iter().enumerate() {
+    let mut legs: Vec<Vec<LegPart>> = world.iter().map(|_| Vec::new()).collect();
+    for at in ORDER {
+        let limb = &limbs[at];
         let [top, middle, end] = limb.keypoints;
         let roots: Vec<Vec3> = roots.iter().map(|four| four[at]).collect();
         let start: Option<Vec<[Vec3; 2]>> = world
@@ -114,12 +122,21 @@ pub fn fit_video(
                 if let (true, Some(torso)) = (limb.quick, &torsos[t]) {
                     hold_out_of_torso(&mut fit, t, now, roots[t], torso, height);
                 }
+                if limb.quick {
+                    let camera = sure[1].then_some(shown.to_camera[t]);
+                    hold_out_of_legs(&mut fit, t, now, roots[t], &legs[t], camera);
+                }
             }
             hold_steady(&mut fit, times_ms, &joints, limb);
             let found = fit.solve();
             for (now, found) in joints.iter_mut().zip(found.as_chunks::<BLOCK>().0) {
                 let [a, b, c, d, e, f] = *found;
                 *now = [Vec3::new(a, b, c), Vec3::new(d, e, f)];
+            }
+        }
+        if !limb.quick {
+            for ((parts, root), found) in legs.iter_mut().zip(&roots).zip(&joints) {
+                parts.extend(LegPart::of([*root, found[0], found[1]], height));
             }
         }
         // The bones are aimed from the keypoints: only their directions count.
@@ -217,6 +234,28 @@ fn hold_out_of_torso(
         if let Some((out, depth)) = torso.way_out(shoulder + place, height) {
             let value = place.dot(out) + depth;
             add_along(fit, t, [out * elbow, out * wrist], value, TORSO);
+        }
+    }
+}
+
+/// The places along an arm, and its palm, that are in a leg go out of it: the shortest way,
+/// or to the `camera` when it sees the arm over the middle of the leg.
+fn hold_out_of_legs(
+    fit: &mut BandedSquares,
+    t: usize,
+    now: &[Vec3; 2],
+    root: Vec3,
+    legs: &[LegPart],
+    camera: Option<Vec3>,
+) {
+    for (elbow, wrist) in ALONG_ARM.into_iter().chain([PALM]) {
+        let shoulder = root * (1.0 - elbow - wrist);
+        let place = now[0] * elbow + now[1] * wrist;
+        for part in legs {
+            if let Some((out, depth)) = part.way_out(shoulder + place, camera) {
+                let value = place.dot(out) + depth;
+                add_along(fit, t, [out * elbow, out * wrist], value, TORSO);
+            }
         }
     }
 }
@@ -368,6 +407,61 @@ mod tests {
             (hand.x - wrist.x).hypot(hand.y - wrist.y) < 0.03,
             "{hand:?}"
         );
+    }
+
+    #[test]
+    fn a_forearm_the_camera_sees_passes_in_front_of_the_thigh() {
+        // A deep stance: the thigh goes out to the side, and the arm hangs through it.
+        let hip = Vec3::new(0.12, 0.0, 0.0);
+        let knee = hip + Vec3::new(0.35, -0.2, 0.1);
+        let ankle = knee + Vec3::new(0.0, -0.4, 0.0);
+        let elbow = SHOULDER + Vec3::new(0.05, -0.275, 0.0);
+        let wrist = elbow + Vec3::new(0.02, -0.249, 0.0);
+        let mut shown = video(|_| [elbow, wrist]);
+        for frame in &mut shown {
+            frame[p::LEFT_KNEE] = Some(knee);
+            frame[p::LEFT_ANKLE] = Some(ankle);
+        }
+        let arm = LimbBones {
+            keypoints: [p::LEFT_SHOULDER, p::LEFT_ELBOW, p::LEFT_WRIST],
+            lengths: [0.28, 0.25],
+            quick: true,
+        };
+        let leg = LimbBones {
+            keypoints: [p::LEFT_HIP, p::LEFT_KNEE, p::LEFT_ANKLE],
+            lengths: [(knee - hip).length(), (ankle - knee).length()],
+            quick: false,
+        };
+        let none = LimbBones {
+            keypoints: [p::RIGHT_SHOULDER, p::RIGHT_ELBOW, p::RIGHT_WRIST],
+            ..arm
+        };
+        let times: Vec<u64> = (0..COUNT as u64).map(|t| t * 33).collect();
+        let mut world = shown.clone();
+        fit_video(
+            &times,
+            &mut world,
+            &[[SHOULDER, SHOULDER, hip, hip]; COUNT],
+            &[arm, none, leg, none],
+            &Shown {
+                points: &shown,
+                sure: &[[true; POINTS]; COUNT],
+                to_camera: &[CAMERA; COUNT],
+            },
+            HEIGHT,
+        );
+        let [thigh, _] = LegPart::of([hip, knee, ankle], HEIGHT);
+        assert!(thigh.way_out(elbow.lerp(wrist, 0.75), None).is_some());
+        let (elbow, wrist) = (
+            world[10][p::LEFT_ELBOW].unwrap(),
+            world[10][p::LEFT_WRIST].unwrap(),
+        );
+        for share in [0.25, 0.5, 0.75, 1.0] {
+            let place = elbow.lerp(wrist, share);
+            let left = thigh.way_out(place, None).map_or(0.0, |(_, depth)| depth);
+            assert!(left < 0.015, "{place:?} is {left} m inside");
+        }
+        assert!(wrist.z > 0.05, "{wrist:?}");
     }
 
     #[test]
