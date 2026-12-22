@@ -1,7 +1,7 @@
 //! The skeleton of a person in 3D, from the keypoints of a track: the depth of each point, the
 //! rotation of each joint, and the path of the body over the floor.
 //!
-//! Exception to the slice size (12 files): the slice has 14. The depth step and the rotation step
+//! Exception to the slice size (12 files): the slice has 15. The depth step and the rotation step
 //! share the points and the tilt, and a split moves files that other work is based on. Owner: the
 //! motion-capture plugin. Temporary: it ends when the depth step gets a slice of its own.
 
@@ -9,6 +9,7 @@ mod balance_algorithm;
 mod bone_lengths_algorithm;
 mod camera_tilt_algorithm;
 mod fit_picture_algorithm;
+mod fit_video_algorithm;
 mod hand_track_algorithm;
 mod join_views_algorithm;
 mod joint_limits_policy;

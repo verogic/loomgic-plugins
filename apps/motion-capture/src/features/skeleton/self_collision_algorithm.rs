@@ -73,7 +73,7 @@ const TORSO_END: f64 = 0.06;
 
 /// The torso of one picture: an oval column from the hips to the neck, wider than deep, with
 /// rounded ends.
-struct Torso {
+pub struct Torso {
     hips: Vec3,
     /// The unit directions up the spine, to the body's left and to its front.
     up: Vec3,
@@ -85,7 +85,7 @@ struct Torso {
 
 impl Torso {
     /// The torso of a pose; `None` without the hips, the neck or a line across the body.
-    fn of(points: &[Option<Vec3>; POINTS]) -> Option<Torso> {
+    pub fn of(points: &[Option<Vec3>; POINTS]) -> Option<Torso> {
         let hips = points[p::MID_HIP]?;
         let spine = points[p::NECK]? - hips;
         let up = spine.normalized()?;
@@ -106,6 +106,27 @@ impl Torso {
             front: left.cross(up),
             length: spine.length(),
         })
+    }
+
+    /// The direction in which `point` leaves the torso soonest and how far that is, in metres (to
+    /// the first order), for a person `height` metres tall; `None` for a point outside.
+    pub fn way_out(&self, point: Vec3, height: f64) -> Option<(Vec3, f64)> {
+        let from = point - self.hips;
+        let along = from.dot(self.up);
+        let past = (-along).max(along - self.length).max(0.0) / (TORSO_END * height);
+        if past >= 1.0 {
+            return None;
+        }
+        let narrow = (1.0 - past * past).sqrt();
+        let (wide, deep) = (TORSO_WIDE * height * narrow, TORSO_DEEP * height * narrow);
+        let (x, z) = (from.dot(self.left) / wide, from.dot(self.front) / deep);
+        let share = x.hypot(z);
+        if share >= 1.0 {
+            return None;
+        }
+        let slope = self.left * (x / wide) + self.front * (z / deep);
+        let steep = slope.length() / share.max(1e-6);
+        Some((slope.normalized()?, (1.0 - share) / steep.max(1e-6)))
     }
 
     /// How far `point` must move along the depth (the world Z) to be clear of the torso on the
