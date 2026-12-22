@@ -11,7 +11,7 @@ use super::motion_contract::Motion;
 use super::person_size_algorithm::size_skeleton;
 use super::points_model::{point as p, Points, POINTS};
 use super::self_collision_algorithm::SelfCollision;
-use super::skeleton_model::{body, hand_landmark, skeleton, JointSpec, FINGERS};
+use super::skeleton_model::{body, hand_landmark, skeleton, JointSpec, BODY, FINGERS};
 
 /// The direction of a bone in one picture and the direction its twist is measured by, in the
 /// world (Y up).
@@ -151,8 +151,9 @@ pub fn pose_motion(
             .iter()
             .map(|turn| to_world(Vec3::new(0.0, 0.0, 1.0), *turn))
             .collect();
-        let (global, _) = joint_turns(times_ms, &world, hands, &joints, height);
-        let roots: Vec<[Vec3; 4]> = global
+        let first = joint_turns(times_ms, &world, hands, &joints, height);
+        let roots: Vec<[Vec3; 4]> = first
+            .global
             .iter()
             .map(|turns| {
                 let places = joint_places(&joints, turns, height);
@@ -176,11 +177,20 @@ pub fn pose_motion(
         fit_picture(&mut world, &roots, &limbs, &shown);
         fit_video(times_ms, &mut world, &roots, &limbs, &shown, height);
     }
-    let (mut global, mut local) = joint_turns(times_ms, &world, hands, &joints, height);
+    let JointTurns {
+        mut global,
+        mut local,
+        strain,
+    } = joint_turns(times_ms, &world, hands, &joints, height);
     // The hands and the fingers keep their turns between the reads of the hand model.
     if let Some(all) = hands {
-        for (side, hand) in [body::LEFT_HAND, body::RIGHT_HAND].into_iter().enumerate() {
-            let known: Vec<bool> = all.iter().map(|both| both[side].is_some()).collect();
+        for (side, hand) in HANDS.into_iter().enumerate() {
+            // A hand that had to be brought far back into its range was read wrong.
+            let known: Vec<bool> = all
+                .iter()
+                .zip(&strain)
+                .map(|(both, strain)| both[side].is_some() && strain[side] <= STRAINED)
+                .collect();
             let turns: Vec<Quat> = local.iter().map(|frame: &Vec<Quat>| frame[hand]).collect();
             let known = confirmed_reads(times_ms, &known, &turns);
             let fingers = 22 + side * 20..22 + (side + 1) * 20;
@@ -189,6 +199,8 @@ pub fn pose_motion(
                     local.iter().map(|frame: &Vec<Quat>| frame[at]).collect();
                 steady_turns(times_ms, &known, &mut turns);
                 for ((frame, whole), turn) in local.iter_mut().zip(global.iter_mut()).zip(turns) {
+                    // The mean of turns within an oval range can leave it a little.
+                    let turn = clamp_rotation(turn, joints[at].primary, joint_limit(at));
                     frame[at] = turn;
                     let parent = joints[at].parent.map_or(Quat::IDENTITY, |p| whole[p]);
                     whole[at] = parent * turn;
@@ -221,25 +233,45 @@ pub fn pose_motion(
     }
 }
 
+/// The turns of the joints in each picture (see [`joint_turns`]).
+struct JointTurns {
+    /// The turn of every joint in the world.
+    global: Vec<Vec<Quat>>,
+    /// The turn of every joint against its parent.
+    local: Vec<Vec<Quat>>,
+    /// How far the left and the right hand were brought back into their range, in radians.
+    strain: Vec<[f64; 2]>,
+}
+
 /// The turn of every joint in each picture that points its bone at the next keypoint, within the
-/// range of the joint: in the world, then against its parent.
+/// range of the joint. A finger is turned against the hand as it was read, so that it keeps its
+/// shape when the hand is brought back into its range.
 fn joint_turns(
     times_ms: &[u64],
     world: &[[Option<Vec3>; POINTS]],
     hands: Option<&[[Option<HandShape>; 2]]>,
     joints: &[JointSpec],
     height: f64,
-) -> (Vec<Vec<Quat>>, Vec<Vec<Quat>>) {
+) -> JointTurns {
     let mut global: Vec<Vec<Quat>> = Vec::with_capacity(world.len());
     let mut local: Vec<Vec<Quat>> = Vec::with_capacity(world.len());
+    let mut strain = Vec::with_capacity(world.len());
     let mut held: Vec<Quat> = vec![Quat::IDENTITY; joints.len()];
     let bends = bend_planes(times_ms, world);
     for (t, points) in world.iter().enumerate() {
         let hand_now = hands.map(|all| &all[t]);
         let aims = aims_of(points, hand_now, &bends[t], joints.len());
         let mut rotations = vec![Quat::IDENTITY; joints.len()];
+        // The hands and the fingers as they were read.
+        let mut read = rotations.clone();
+        let mut strained = [0.0; 2];
         for (at, joint) in joints.iter().enumerate() {
             let parent = joint.parent.map_or(Quat::IDENTITY, |p| rotations[p]);
+            // The parent that the aim is measured against: for a finger, the hand as it was read.
+            let shown = match joint.parent {
+                Some(above) if at >= BODY.len() => read[above],
+                _ => parent,
+            };
             let aim = aims[at];
             let mut joint = *joint;
             // The collar bone carries the shoulder to where it was seen from where the chest has it.
@@ -270,14 +302,24 @@ fn joint_turns(
                         joint.secondary,
                         primary,
                         aim.secondary
-                            .unwrap_or_else(|| parent.rotate(joint.secondary)),
-                        parent.rotate(joint.secondary),
+                            .unwrap_or_else(|| shown.rotate(joint.secondary)),
+                        shown.rotate(joint.secondary),
                     );
-                    let local = (parent.conjugate() * aimed).normalized();
-                    parent * clamp_rotation(local, joint.primary, joint_limit(at))
+                    read[at] = aimed;
+                    let local = (shown.conjugate() * aimed).normalized();
+                    let kept = clamp_rotation(local, joint.primary, joint_limit(at));
+                    for (hand, strained) in HANDS.into_iter().zip(&mut strained) {
+                        if hand == at {
+                            *strained = (local.conjugate() * kept).angle_axis().0;
+                        }
+                    }
+                    parent * kept
                 }
                 // A bone with nothing to aim at keeps its last rotation relative to its parent.
-                None => parent * held[at],
+                None => {
+                    read[at] = shown * held[at];
+                    parent * held[at]
+                }
             };
             held[at] = parent.conjugate() * rotations[at];
         }
@@ -295,8 +337,13 @@ fn joint_turns(
             .collect();
         global.push(rotations);
         local.push(locals);
+        strain.push(strained);
     }
-    (global, local)
+    JointTurns {
+        global,
+        local,
+        strain,
+    }
 }
 
 /// Where the middle of the hips is in the camera frame in each picture (x right, y down, z away,
@@ -566,6 +613,10 @@ fn smooth_world(
     world
 }
 
+/// The joints of the left and the right hand.
+const HANDS: [usize; 2] = [body::LEFT_HAND, body::RIGHT_HAND];
+/// The furthest a hand is brought back into its range before its read counts as wrong, in radians (30°).
+const STRAINED: f64 = std::f64::consts::FRAC_PI_6;
 /// A keypoint is followed closely when the pose model is at least this sure of it.
 const SURE: f64 = 0.5;
 /// The spread, in milliseconds, of the weights that steady the plane in which a limb bends.
