@@ -3,6 +3,7 @@ use crate::shared::smoothing::OneEuro;
 
 use super::camera_tilt_algorithm::{level_floor, levelled};
 use super::fit_picture_algorithm::{fit_picture, LimbBones, Shown};
+use super::fit_video_algorithm::fit_video;
 use super::hand_track_algorithm::{clean_hands, confirmed_reads, steady_turns};
 use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
@@ -43,7 +44,9 @@ pub type HandShape = [Vec3; 21];
 ///
 /// The skeleton gets the proportions of the person first (see [`size_skeleton`]). With `seen` given,
 /// the arms and the legs are fitted to the picture after that (see [`fit_picture`]), because the
-/// steps before each move a joint a little away from where the camera shows it.
+/// steps before each move a joint a little away from where the camera shows it. From there, one fit
+/// over the whole video brings the picture, the depth, the bones, the torso and a steady motion
+/// together (see [`fit_video`]).
 ///
 /// What a body cannot do is taken out on the way: the arms are kept out of the torso and the legs
 /// out of each other (moved in depth only), and each joint's turn against its parent is brought
@@ -165,16 +168,13 @@ pub fn pose_motion(
         for (limb, [top, middle, end]) in limbs.iter_mut().zip(LIMB_JOINTS) {
             limb.lengths = [long(top, middle), long(middle, end)];
         }
-        fit_picture(
-            &mut world,
-            &roots,
-            &limbs,
-            &Shown {
-                points: &shown,
-                sure: &seen.sure,
-                to_camera: &to_camera,
-            },
-        );
+        let shown = Shown {
+            points: &shown,
+            sure: &seen.sure,
+            to_camera: &to_camera,
+        };
+        fit_picture(&mut world, &roots, &limbs, &shown);
+        fit_video(times_ms, &mut world, &roots, &limbs, &shown, height);
     }
     let (mut global, mut local) = joint_turns(times_ms, &world, hands, &joints, height);
     // The hands and the fingers keep their turns between the reads of the hand model.
