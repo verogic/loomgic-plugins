@@ -168,6 +168,70 @@ impl Torso {
     }
 }
 
+/// Half the thickness of an arm, as a share of the body height.
+const ARM_THICK: f64 = 0.02;
+/// Half the thickness of a leg at the hip, at the knee and at the ankle, as shares of the body
+/// height.
+const LEG_THICK: [f64; 3] = [0.045, 0.032, 0.022];
+
+/// How near the middle of a leg an arm that the camera sees is taken to be in front of it, as a
+/// share of the leg's thickness. An arm beside a leg can be sure to the pose model and still be a
+/// little behind it: with 1 here, the clips with markers had more jumps (3.6% against 2.6%).
+const OVER_LEG: f64 = 0.5;
+
+/// A thigh or a shin of one picture: a round bone that gets thinner downwards, with half the
+/// thickness of an arm around it.
+pub struct LegPart {
+    from: Vec3,
+    to: Vec3,
+    /// The distance from the bone that is clear of it, at `from` and at `to`, in metres.
+    clear: [f64; 2],
+}
+
+impl LegPart {
+    /// The thigh and the shin of a leg with its hip, knee and ankle at `joints`, for a person
+    /// `height` metres tall.
+    pub fn of([hip, knee, ankle]: [Vec3; 3], height: f64) -> [LegPart; 2] {
+        let [top, middle, end] = LEG_THICK.map(|thick| (thick + ARM_THICK) * height);
+        [
+            LegPart {
+                from: hip,
+                to: knee,
+                clear: [top, middle],
+            },
+            LegPart {
+                from: knee,
+                to: ankle,
+                clear: [middle, end],
+            },
+        ]
+    }
+
+    /// The direction in which `point` leaves the leg and how far that is, in metres; `None` for a
+    /// point outside. The way is the shortest one, but with `camera` given (the unit direction to
+    /// a camera that sees the point) a point behind the middle of the leg goes to the camera, because
+    /// the leg would hide it.
+    pub fn way_out(&self, point: Vec3, camera: Option<Vec3>) -> Option<(Vec3, f64)> {
+        let near = nearest_on(self.from, self.to, point);
+        let long = (self.to - self.from).length().max(1e-6);
+        let along = (near - self.from).length() / long;
+        let clear = self.clear[0] + (self.clear[1] - self.clear[0]) * along;
+        let off = point - near;
+        let far = off.length();
+        if far >= clear {
+            return None;
+        }
+        if let Some(camera) = camera {
+            let ahead = off.dot(camera);
+            let aside = off.without(camera).length();
+            if ahead <= 0.0 && aside < OVER_LEG * clear {
+                return Some((camera, (clear * clear - aside * aside).sqrt() - ahead));
+            }
+        }
+        Some((off.normalized()?, clear - far))
+    }
+}
+
 /// Keeps the arms out of the torso and the legs out of each other, picture by picture, and
 /// remembers which side of a body part each limb passed on.
 ///
@@ -417,6 +481,32 @@ mod tests {
         let before = points;
         SelfCollision::new().separate(&mut points, H);
         assert_eq!(points, before);
+    }
+
+    #[test]
+    fn a_point_in_a_thigh_goes_out_the_shortest_way_or_to_the_camera_that_sees_it() {
+        let [thigh, _] = LegPart::of(
+            [
+                Vec3::default(),
+                Vec3::new(0.0, -0.4, 0.0),
+                Vec3::new(0.0, -0.8, 0.0),
+            ],
+            H,
+        );
+        let clear = (0.045 + 0.032) / 2.0 * H + 0.02 * H;
+        let behind = Vec3::new(0.0, -0.2, -0.03);
+        let (out, far) = thigh.way_out(behind, None).unwrap();
+        assert!(out.z < -0.999 && (far - (clear - 0.03)).abs() < 1e-9);
+        let camera = Vec3::new(0.0, 0.0, 1.0);
+        let (out, far) = thigh.way_out(behind, Some(camera)).unwrap();
+        assert!(out == camera && (far - (clear + 0.03)).abs() < 1e-9);
+        // At the side of the thigh, a sure point can still be behind it.
+        let beside = Vec3::new(0.06, -0.2, -0.03);
+        assert_eq!(
+            thigh.way_out(beside, Some(camera)),
+            thigh.way_out(beside, None)
+        );
+        assert!(thigh.way_out(Vec3::new(0.0, -0.2, 0.2), None).is_none());
     }
 
     #[test]
