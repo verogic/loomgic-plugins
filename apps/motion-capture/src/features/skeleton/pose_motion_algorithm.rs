@@ -1,11 +1,13 @@
 use crate::shared::geometry::{Quat, Vec3};
 use crate::shared::smoothing::OneEuro;
 
-use super::camera_tilt_algorithm::level_floor;
+use super::camera_tilt_algorithm::{level_floor, levelled};
+use super::fit_picture_algorithm::{fit_picture, LimbBones, Shown};
 use super::hand_track_algorithm::{clean_hands, confirmed_reads, steady_turns};
 use super::joint_limits_policy::{clamp_rotation, joint_limit};
 use super::lift_depth_algorithm::Lifted;
 use super::motion_contract::Motion;
+use super::person_size_algorithm::size_skeleton;
 use super::points_model::{point as p, Points, POINTS};
 use super::self_collision_algorithm::SelfCollision;
 use super::skeleton_model::{body, hand_landmark, skeleton, JointSpec, FINGERS};
@@ -39,6 +41,10 @@ pub type HandShape = [Vec3; 21];
 /// camera was carried and the floor followed ([`Seen::floor`]), the place of the hips is levelled
 /// with the camera's tilt in its picture, turned, and moved with the camera.
 ///
+/// The skeleton gets the proportions of the person first (see [`size_skeleton`]). With `seen` given,
+/// the arms and the legs are fitted to the picture after that (see [`fit_picture`]), because the
+/// steps before each move a joint a little away from where the camera shows it.
+///
 /// What a body cannot do is taken out on the way: the arms are kept out of the torso and the legs
 /// out of each other (moved in depth only), and each joint's turn against its parent is brought
 /// within its range (a knee or an elbow bends one way only, and no joint twists too far).
@@ -64,9 +70,11 @@ pub fn pose_motion(
     height: f64,
     seen: Option<&Seen>,
 ) -> Motion {
-    let joints = skeleton(hands.is_some());
+    let mut joints = skeleton(hands.is_some());
+    size_skeleton(&mut joints, &lifted.points, height);
     let mut hands = hands.map(|all| clean_hands(times_ms, &lifted.points, all));
-    let mut world = smooth_world(times_ms, &lifted.points);
+    let mut shown = around_hips(&lifted.points);
+    let mut world = smooth_world(times_ms, &shown);
     // The places of the hips in the frame of the first picture: the camera's turn is taken out.
     let seen = seen.map(|seen| {
         let hips = smooth_seen(times_ms, &seen.hips)
@@ -101,9 +109,8 @@ pub fn pose_motion(
     // The body turns back by as much as the camera turned.
     if let Some((_, seen)) = &seen {
         for (frame, turn) in world.iter_mut().zip(&seen.turn) {
-            let (sin, cos) = turn.sin_cos();
             for v in frame.iter_mut().flatten() {
-                *v = Vec3::new(v.x * cos - v.z * sin, v.y, v.z * cos + v.x * sin);
+                *v = turned_back(*v, *turn);
             }
         }
     }
@@ -129,10 +136,104 @@ pub fn pose_motion(
     for frame in world.iter_mut() {
         collision.separate(frame, height);
     }
+    if let Some((_, seen)) = &seen {
+        let to_world = |v: Vec3, turn: f64| turned_back(levelled(v, tilt), turn);
+        for (frame, turn) in shown.iter_mut().zip(&seen.turn) {
+            for v in frame.iter_mut().flatten() {
+                *v = to_world(*v, *turn);
+            }
+        }
+        let to_camera: Vec<Vec3> = seen
+            .turn
+            .iter()
+            .map(|turn| to_world(Vec3::new(0.0, 0.0, 1.0), *turn))
+            .collect();
+        let (global, _) = joint_turns(times_ms, &world, hands, &joints, height);
+        let roots: Vec<[Vec3; 4]> = global
+            .iter()
+            .map(|turns| {
+                let places = joint_places(&joints, turns, height);
+                LIMB_JOINTS.map(|limb| places[limb[0]])
+            })
+            .collect();
+        let long = |from: usize, to: usize| (joints[to].rest - joints[from].rest).length() * height;
+        let mut limbs = BENT_LIMBS.map(|keypoints| LimbBones {
+            keypoints,
+            lengths: [0.0; 2],
+            quick: keypoints[0] == p::LEFT_SHOULDER || keypoints[0] == p::RIGHT_SHOULDER,
+        });
+        for (limb, [top, middle, end]) in limbs.iter_mut().zip(LIMB_JOINTS) {
+            limb.lengths = [long(top, middle), long(middle, end)];
+        }
+        fit_picture(
+            &mut world,
+            &roots,
+            &limbs,
+            &Shown {
+                points: &shown,
+                sure: &seen.sure,
+                to_camera: &to_camera,
+            },
+        );
+    }
+    let (mut global, mut local) = joint_turns(times_ms, &world, hands, &joints, height);
+    // The hands and the fingers keep their turns between the reads of the hand model.
+    if let Some(all) = hands {
+        for (side, hand) in [body::LEFT_HAND, body::RIGHT_HAND].into_iter().enumerate() {
+            let known: Vec<bool> = all.iter().map(|both| both[side].is_some()).collect();
+            let turns: Vec<Quat> = local.iter().map(|frame: &Vec<Quat>| frame[hand]).collect();
+            let known = confirmed_reads(times_ms, &known, &turns);
+            let fingers = 22 + side * 20..22 + (side + 1) * 20;
+            for at in std::iter::once(hand).chain(fingers) {
+                let mut turns: Vec<Quat> =
+                    local.iter().map(|frame: &Vec<Quat>| frame[at]).collect();
+                steady_turns(times_ms, &known, &mut turns);
+                for ((frame, whole), turn) in local.iter_mut().zip(global.iter_mut()).zip(turns) {
+                    frame[at] = turn;
+                    let parent = joints[at].parent.map_or(Quat::IDENTITY, |p| whole[p]);
+                    whole[at] = parent * turn;
+                }
+            }
+        }
+    }
+    // The skeleton's feet are not quite where the keypoints of the feet are: the floor and the
+    // planted foot come from the skeleton's own feet.
+    let feet: Vec<[Option<Vec3>; POINTS]> = global
+        .iter()
+        .map(|rotations| skeleton_feet(&joints, rotations, height))
+        .collect();
+    let root = match seen {
+        Some((hips, seen)) => {
+            // A tracked floor levelled the places already.
+            let tilt = if seen.floor.is_some() { 0.0 } else { tilt };
+            seen_path(times_ms, (&hips, seen), tilt, &feet, height)
+        }
+        None => root_path(&feet, height),
+    };
+    Motion {
+        person,
+        joints,
+        height,
+        times_ms: times_ms.to_vec(),
+        local,
+        global,
+        root,
+    }
+}
+
+/// The turn of every joint in each picture that points its bone at the next keypoint, within the
+/// range of the joint: in the world, then against its parent.
+fn joint_turns(
+    times_ms: &[u64],
+    world: &[[Option<Vec3>; POINTS]],
+    hands: Option<&[[Option<HandShape>; 2]]>,
+    joints: &[JointSpec],
+    height: f64,
+) -> (Vec<Vec<Quat>>, Vec<Vec<Quat>>) {
     let mut global: Vec<Vec<Quat>> = Vec::with_capacity(world.len());
     let mut local: Vec<Vec<Quat>> = Vec::with_capacity(world.len());
     let mut held: Vec<Quat> = vec![Quat::IDENTITY; joints.len()];
-    let bends = bend_planes(times_ms, &world);
+    let bends = bend_planes(times_ms, world);
     for (t, points) in world.iter().enumerate() {
         let hand_now = hands.map(|all| &all[t]);
         let aims = aims_of(points, hand_now, &bends[t], joints.len());
@@ -140,6 +241,28 @@ pub fn pose_motion(
         for (at, joint) in joints.iter().enumerate() {
             let parent = joint.parent.map_or(Quat::IDENTITY, |p| rotations[p]);
             let aim = aims[at];
+            let mut joint = *joint;
+            // The collar bone carries the shoulder to where it was seen from where the chest has it.
+            let shoulder = [(6, p::LEFT_SHOULDER), (10, p::RIGHT_SHOULDER)]
+                .into_iter()
+                .find(|&(collar, _)| collar == at);
+            let aim = match shoulder.and_then(|(_, seen)| points[seen]) {
+                Some(seen) => {
+                    joint.primary = (joints[at + 1].rest - joint.rest)
+                        .normalized()
+                        .unwrap_or(joint.primary);
+                    let along = rotations[body::HIPS]
+                        .rotate((joints[body::CHEST].rest - joints[body::HIPS].rest) * height);
+                    let collar = along
+                        + rotations[body::CHEST]
+                            .rotate((joint.rest - joints[body::CHEST].rest) * height);
+                    Aim {
+                        primary: Some(seen - collar),
+                        ..aim
+                    }
+                }
+                None => aim,
+            };
             rotations[at] = match aim.primary {
                 Some(primary) => {
                     let aimed = Quat::between_frames(
@@ -173,48 +296,7 @@ pub fn pose_motion(
         global.push(rotations);
         local.push(locals);
     }
-    // The hands and the fingers keep their turns between the reads of the hand model.
-    if let Some(all) = hands {
-        for (side, hand) in [body::LEFT_HAND, body::RIGHT_HAND].into_iter().enumerate() {
-            let known: Vec<bool> = all.iter().map(|both| both[side].is_some()).collect();
-            let turns: Vec<Quat> = local.iter().map(|frame: &Vec<Quat>| frame[hand]).collect();
-            let known = confirmed_reads(times_ms, &known, &turns);
-            let fingers = 22 + side * 20..22 + (side + 1) * 20;
-            for at in std::iter::once(hand).chain(fingers) {
-                let mut turns: Vec<Quat> =
-                    local.iter().map(|frame: &Vec<Quat>| frame[at]).collect();
-                steady_turns(times_ms, &known, &mut turns);
-                for ((frame, whole), turn) in local.iter_mut().zip(global.iter_mut()).zip(turns) {
-                    frame[at] = turn;
-                    let parent = joints[at].parent.map_or(Quat::IDENTITY, |p| whole[p]);
-                    whole[at] = parent * turn;
-                }
-            }
-        }
-    }
-    // The skeleton's bones keep table lengths, which differ from the lengths measured in the
-    // video: the floor and the planted foot come from the skeleton's own feet.
-    let feet: Vec<[Option<Vec3>; POINTS]> = global
-        .iter()
-        .map(|rotations| skeleton_feet(&joints, rotations, height))
-        .collect();
-    let root = match seen {
-        Some((hips, seen)) => {
-            // A tracked floor levelled the places already.
-            let tilt = if seen.floor.is_some() { 0.0 } else { tilt };
-            seen_path(times_ms, (&hips, seen), tilt, &feet, height)
-        }
-        None => root_path(&feet, height),
-    };
-    Motion {
-        person,
-        joints,
-        height,
-        times_ms: times_ms.to_vec(),
-        local,
-        global,
-        root,
-    }
+    (global, local)
 }
 
 /// Where the middle of the hips is in the camera frame in each picture (x right, y down, z away,
@@ -263,7 +345,7 @@ pub fn seen_place(
         .zip(pan)
         .map(|(frame, pan)| {
             [p::LEFT_ANKLE, p::RIGHT_ANKLE]
-                .map(|i| (frame[i].score >= 0.5).then(|| (frame[i].x - pan.0, frame[i].y - pan.1)))
+                .map(|i| (frame[i].score >= SURE).then(|| (frame[i].x - pan.0, frame[i].y - pan.1)))
         })
         .collect();
     Seen {
@@ -273,6 +355,10 @@ pub fn seen_place(
             None => pan.iter().map(|pan| -pan.0 / focal).collect(),
         },
         ankles,
+        sure: frames
+            .iter()
+            .map(|frame| frame.map(|point| point.score >= SURE))
+            .collect(),
         scale: scale.to_vec(),
         floor,
     }
@@ -289,6 +375,8 @@ pub struct Seen {
     /// For each picture, the left and the right ankle in pixels of a picture that does not move
     /// with the camera, when they were seen.
     pub ankles: Vec<[Option<(f64, f64)>; 2]>,
+    /// For each picture, whether the pose model was sure of each keypoint.
+    pub sure: Vec<[bool; POINTS]>,
     /// The pixels per metre of each picture.
     pub scale: Vec<f64>,
     /// The camera's own motion over the floor, when the floor was tracked.
@@ -428,20 +516,30 @@ fn seen_path(
         .collect()
 }
 
-/// The points in the world frame (Y up, the person's front towards the camera is +Z), relative to
-/// the middle of the hips, smoothed over time.
-fn smooth_world(
-    times_ms: &[u64],
-    points: &[[Option<Vec3>; POINTS]],
-) -> Vec<[Option<Vec3>; POINTS]> {
+/// The points with y up and z towards the camera, relative to the middle of the hips.
+fn around_hips(points: &[[Option<Vec3>; POINTS]]) -> Vec<[Option<Vec3>; POINTS]> {
     let to_world = |v: Vec3| Vec3::new(v.x, -v.y, -v.z);
-    let mut world: Vec<[Option<Vec3>; POINTS]> = points
+    points
         .iter()
         .map(|frame| {
             let middle = frame[p::MID_HIP].unwrap_or_default();
             frame.map(|point| point.map(|v| to_world(v - middle)))
         })
-        .collect();
+        .collect()
+}
+
+/// `v` turned back by the turn of the camera to its right, in radians.
+fn turned_back(v: Vec3, turn: f64) -> Vec3 {
+    let (sin, cos) = turn.sin_cos();
+    Vec3::new(v.x * cos - v.z * sin, v.y, v.z * cos + v.x * sin)
+}
+
+/// The points of [`around_hips`], smoothed over time.
+fn smooth_world(
+    times_ms: &[u64],
+    points: &[[Option<Vec3>; POINTS]],
+) -> Vec<[Option<Vec3>; POINTS]> {
+    let mut world = points.to_vec();
     let times: Vec<f64> = times_ms.iter().map(|&t| t as f64 / 1000.0).collect();
     let filter = OneEuro {
         min_cutoff: 3.0,
@@ -468,11 +566,16 @@ fn smooth_world(
     world
 }
 
+/// A keypoint is followed closely when the pose model is at least this sure of it.
+const SURE: f64 = 0.5;
 /// The spread, in milliseconds, of the weights that steady the plane in which a limb bends.
 const BEND_MS: f64 = 100.0;
 /// The weight of the body's own front in the plane in which a limb bends: the sine of the bend
 /// below which the front counts for more than the bend itself (about 9°).
 const STRAIGHT: f64 = 0.15;
+/// The sine of the bend above which a limb starts to show its plane by itself (about 12°); from
+/// twice this (about 24°) the pictures around it no longer count.
+const BENT: f64 = 0.2;
 /// The upper and the lower bone of each limb (the arms, then the legs), as keypoints.
 const BENT_LIMBS: [[usize; 3]; 4] = [
     [p::LEFT_SHOULDER, p::LEFT_ELBOW, p::LEFT_WRIST],
@@ -481,6 +584,9 @@ const BENT_LIMBS: [[usize; 3]; 4] = [
     [p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE],
 ];
 
+/// The joints of the skeleton at the keypoints of [`BENT_LIMBS`].
+const LIMB_JOINTS: [[usize; 3]; 4] = [[7, 8, 9], [11, 12, 13], [14, 15, 16], [18, 19, 20]];
+
 /// The plane in which each limb bends in each picture, as the direction across it (the upper
 /// bone × the lower bone): for the left arm, the right arm, the left leg and the right leg.
 ///
@@ -488,6 +594,7 @@ const BENT_LIMBS: [[usize; 3]; 4] = [
 /// about its own line, and a hand or a foot with it. The direction is the mean over the pictures
 /// around (weights with a spread of 0.1 s) of the cross product of the two unit bones, whose
 /// length is the sine of the bend, so that a bent picture counts for more than a straight one.
+/// A limb that is clearly bent uses the plane of its own picture.
 /// The plane that the body's front gives (an elbow and a knee bend in the plane of the bone and
 /// the front) is added with a small weight, and decides alone for a straight limb.
 fn bend_planes(times_ms: &[u64], world: &[[Option<Vec3>; POINTS]]) -> Vec<[Option<Vec3>; 4]> {
@@ -537,6 +644,11 @@ fn bend_planes(times_ms: &[u64], world: &[[Option<Vec3>; POINTS]]) -> Vec<[Optio
             } else {
                 sum
             };
+            // A limb that is clearly bent shows its plane by itself: in a strike the plane of the
+            // pictures around is another one, and the hand would leave its place.
+            let own = shown[t].unwrap_or_default();
+            let sure = ((own.length() - BENT) / BENT).clamp(0.0, 1.0);
+            let mean = mean * (1.0 - sure) + own * sure;
             planes[t][limb] = (mean + by_front.unwrap_or_default() * STRAIGHT).normalized();
         }
     }
@@ -708,9 +820,9 @@ fn hand_aim(hand: Option<&HandShape>, fore: Option<Vec3>) -> Aim {
     }
 }
 
-/// The places of the skeleton's feet relative to its hips, turned by `rotations` (each joint's
-/// turn from the rest pose), as keypoints: the ankles, the heels and the toes.
-fn skeleton_feet(joints: &[JointSpec], rotations: &[Quat], height: f64) -> [Option<Vec3>; POINTS] {
+/// The place of every joint of the skeleton relative to its hips, turned by `rotations` (each
+/// joint's turn from the rest pose).
+fn joint_places(joints: &[JointSpec], rotations: &[Quat], height: f64) -> Vec<Vec3> {
     let mut places = vec![Vec3::default(); joints.len()];
     for (at, joint) in joints.iter().enumerate() {
         if let Some(parent) = joint.parent {
@@ -718,6 +830,13 @@ fn skeleton_feet(joints: &[JointSpec], rotations: &[Quat], height: f64) -> [Opti
             places[at] = places[parent] + rotations[parent].rotate(bone);
         }
     }
+    places
+}
+
+/// The places of the skeleton's feet relative to its hips, turned by `rotations` (each joint's
+/// turn from the rest pose), as keypoints: the ankles, the heels and the toes.
+fn skeleton_feet(joints: &[JointSpec], rotations: &[Quat], height: f64) -> [Option<Vec3>; POINTS] {
+    let places = joint_places(joints, rotations, height);
     let mut out = [None; POINTS];
     // The heel is under the ankle and a little behind it; the toes end past the toe joint.
     let heel = Vec3::new(0.0, -0.039, -0.035) * height;
@@ -910,6 +1029,7 @@ mod tests {
             ankles: (0..60)
                 .map(|t| [Some((300.0, 900.0 + step * t as f64)); 2])
                 .collect(),
+            sure: vec![[true; POINTS]; 60],
             scale: scale.clone(),
             floor: None,
         };
@@ -993,6 +1113,7 @@ mod tests {
             hips: vec![Vec3::new(0.0, 0.0, 5.0); 60],
             turn: vec![0.0; 60],
             ankles: vec![[Some((300.0, 900.0)); 2]; 60],
+            sure: vec![[true; POINTS]; 60],
             scale: vec![200.0; 60],
             floor,
         };
@@ -1037,6 +1158,57 @@ mod tests {
     fn a_person_whose_feet_stay_still_in_the_picture_stays_in_place() {
         let root = grown(0.0).root[59];
         assert!(root.z.abs() < 0.01 && root.x.abs() < 0.01, "{root:?}");
+    }
+
+    #[test]
+    fn a_hand_that_goes_over_the_shoulder_for_a_moment_gets_there() {
+        // Long bones in the back put the shoulders higher than the table does; the right arm
+        // hangs, goes up beside the head in three pictures, and hangs again.
+        let h = 1.7;
+        let mut frame = [None; POINTS];
+        let put = |x: f64, y: f64, z: f64| Some(Vec3::new(x * h, -y * h, -z * h));
+        frame[p::MID_HIP] = put(0.0, 0.53, 0.0);
+        frame[p::LEFT_HIP] = put(0.07, 0.53, 0.0);
+        frame[p::RIGHT_HIP] = put(-0.07, 0.53, 0.0);
+        frame[p::NECK] = put(0.0, 0.87, 0.0);
+        frame[p::LEFT_SHOULDER] = put(0.11, 0.85, 0.0);
+        frame[p::RIGHT_SHOULDER] = put(-0.11, 0.85, 0.0);
+        frame[p::RIGHT_ELBOW] = put(-0.13, 0.67, 0.0);
+        frame[p::RIGHT_WRIST] = put(-0.13, 0.53, 0.02);
+        for (hip, knee, ankle, x) in [
+            (p::LEFT_HIP, p::LEFT_KNEE, p::LEFT_ANKLE, 0.07),
+            (p::RIGHT_HIP, p::RIGHT_KNEE, p::RIGHT_ANKLE, -0.07),
+        ] {
+            assert!(frame[hip].is_some());
+            frame[knee] = put(x, 0.285, 0.0);
+            frame[ankle] = put(x, 0.039, 0.0);
+        }
+        let mut points = vec![frame; 40];
+        for at in &mut points[20..23] {
+            at[p::RIGHT_ELBOW] = put(-0.20, 0.87, 0.12);
+            at[p::RIGHT_WRIST] = put(-0.16, 0.96, 0.03);
+        }
+        let seen = Seen {
+            hips: vec![Vec3::new(0.0, 0.0, 5.0); 40],
+            turn: vec![0.0; 40],
+            ankles: vec![[Some((300.0, 900.0)); 2]; 40],
+            sure: vec![[true; POINTS]; 40],
+            scale: vec![200.0; 40],
+            floor: None,
+        };
+        let lifted = Lifted {
+            points,
+            scale: vec![200.0; 40],
+            off_balance: vec![0.0; 40],
+        };
+        let times: Vec<u64> = (0..40).map(|t| t * 33).collect();
+        let motion = pose_motion(1, &times, &lifted, None, h, Some(&seen));
+        let places = joint_places(&motion.joints, &motion.global[21], h);
+        let off = |joint: usize, x: f64, y: f64| {
+            (places[joint].x - x * h).hypot(places[joint].y - (y - 0.53) * h)
+        };
+        assert!(off(11, -0.11, 0.85) < 0.02, "{:?}", places[11]);
+        assert!(off(13, -0.16, 0.96) < 0.03, "{:?}", places[13]);
     }
 
     #[test]

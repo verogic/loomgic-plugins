@@ -42,13 +42,19 @@ pub fn level_floor(world: &mut [[Option<Vec3>; POINTS]], height: f64) -> f64 {
             None => return 0.0,
         }
     };
-    let (sin, cos) = tilt.sin_cos();
     for frame in world.iter_mut() {
         for v in frame.iter_mut().flatten() {
-            *v = Vec3::new(v.x, v.y * cos + v.z * sin, v.z * cos - v.y * sin);
+            *v = levelled(*v, tilt);
         }
     }
     tilt
+}
+
+/// `v` (x to the right, y up, z towards the camera) turned about the left–right axis by `tilt`
+/// radians, as [`level_floor`] turns every point.
+pub(super) fn levelled(v: Vec3, tilt: f64) -> Vec3 {
+    let (sin, cos) = tilt.sin_cos();
+    Vec3::new(v.x, v.y * cos + v.z * sin, v.z * cos - v.y * sin)
 }
 
 /// The direction away from the floor in the camera frame (x right, y down, z away), from the

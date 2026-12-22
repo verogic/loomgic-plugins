@@ -125,7 +125,7 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
         .map(|at| aligned(rest[at].t).y)
         .fold(f64::INFINITY, f64::min);
     let hips_rest = aligned(rest[hips_node].t);
-    let scale = (hips_rest.y - floor).max(1e-6) / (0.53 * motion.height);
+    let scale = (hips_rest.y - floor).max(1e-6) / motion.offset(0).y;
     let animated: Vec<usize> = (0..count).filter(|&n| joint_of[n].is_some()).collect();
     // The model's feet: the nodes of our ankles and toes and every node below them (a toe end).
     // Its legs are not as long as ours, so the hips are raised or lowered in each picture until
