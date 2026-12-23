@@ -132,8 +132,9 @@ impl Torso {
     /// How far `point` must move along the depth (the world Z) to be clear of the torso on the
     /// side it keeps: 0 when it already is. `side` is the side the point had in the picture
     /// before (+1 in front along Z, -1 behind); it is set when the point comes over the torso
-    /// in the picture and cleared when it leaves.
-    fn shift(&self, point: Vec3, height: f64, side: &mut Option<f64>) -> f64 {
+    /// in the picture and cleared when it leaves. A point that the camera sees (`seen`) and whose
+    /// depth is clear in front of the torso is in front, whatever side it had.
+    fn shift(&self, point: Vec3, height: f64, seen: bool, side: &mut Option<f64>) -> f64 {
         let from = point - self.hips;
         let along = from.dot(self.up);
         // Past the hips or the neck the column closes like half an egg.
@@ -159,6 +160,9 @@ impl Torso {
         }
         let root = inside.sqrt();
         let (back, fore) = ((-b - root) / (2.0 * a), (-b + root) / (2.0 * a));
+        if seen && fore <= 0.0 {
+            *side = Some(1.0);
+        }
         let chosen = *side.get_or_insert(if back + fore < 0.0 { 1.0 } else { -1.0 });
         if chosen > 0.0 {
             fore.max(0.0)
@@ -264,19 +268,25 @@ impl SelfCollision {
     ///
     /// - `points`: the 3D points of one picture in the world frame (Y up, Z towards the camera),
     ///   changed in place.
+    /// - `seen`: whether the camera sees each keypoint; `false` where it is not known.
     /// - `height`: the height of the person in metres.
-    pub fn separate(&mut self, points: &mut [Option<Vec3>; POINTS], height: f64) {
+    pub fn separate(
+        &mut self,
+        points: &mut [Option<Vec3>; POINTS],
+        seen: &[bool; POINTS],
+        height: f64,
+    ) {
         match Torso::of(points) {
             Some(torso) => {
                 for (&(shoulder, elbow, wrist), sides) in ARMS.iter().zip(self.arms.iter_mut()) {
                     // The elbow carries the wrist, and moves on by as much as the middle of the
                     // upper arm is inside; then the wrist; then the forearm between.
                     if let Some(at) = points[elbow] {
-                        let mut shift = torso.shift(at, height, &mut sides[0]);
+                        let mut shift = torso.shift(at, height, seen[elbow], &mut sides[0]);
                         if let Some(top) = points[shoulder] {
                             let mut side = sides[0];
                             let middle = (top + at) * 0.5 + Vec3::new(0.0, 0.0, shift * 0.5);
-                            shift += torso.shift(middle, height, &mut side);
+                            shift += torso.shift(middle, height, false, &mut side);
                         }
                         for moved in [elbow, wrist] {
                             if let Some(v) = points[moved].as_mut() {
@@ -285,7 +295,7 @@ impl SelfCollision {
                         }
                     }
                     if let Some(at) = points[wrist].as_mut() {
-                        at.z += torso.shift(*at, height, &mut sides[1]);
+                        at.z += torso.shift(*at, height, seen[wrist], &mut sides[1]);
                     }
                     if let (Some(from), Some(to)) = (points[elbow], points[wrist]) {
                         // The middle passes on the side of its wrist, or of its elbow. The
@@ -293,7 +303,7 @@ impl SelfCollision {
                         // middle half of the way out: against markers, the whole way puts
                         // the arm further from where it is.
                         let mut side = sides[1].or(sides[0]);
-                        let shift = torso.shift((from + to) * 0.5, height, &mut side);
+                        let shift = torso.shift((from + to) * 0.5, height, false, &mut side);
                         if let Some(v) = points[wrist].as_mut() {
                             v.z += shift;
                         }
@@ -385,7 +395,7 @@ mod tests {
         points[p::LEFT_WRIST] = Some(Vec3::new(0.02 * H, 0.15 * H, 0.03 * H));
         let before = points[p::LEFT_WRIST].unwrap();
         let mut collision = SelfCollision::new();
-        collision.separate(&mut points, H);
+        collision.separate(&mut points, &[false; POINTS], H);
         let after = points[p::LEFT_WRIST].unwrap();
         assert_eq!((after.x, after.y), (before.x, before.y));
         // Out of the oval of the torso (0.125 of the height wide and 0.095 deep, either way),
@@ -404,7 +414,7 @@ mod tests {
         for z in [0.05, 0.01, -0.01, -0.05] {
             let mut points = standing();
             points[p::RIGHT_WRIST] = Some(Vec3::new(0.0, 0.15 * H, z * H));
-            collision.separate(&mut points, H);
+            collision.separate(&mut points, &[false; POINTS], H);
             depths.push(points[p::RIGHT_WRIST].unwrap().z);
         }
         assert!(depths.iter().all(|&z| z > 0.0), "{depths:?}");
@@ -419,11 +429,27 @@ mod tests {
         for (x, z) in [(0.0, 0.2), (0.0, -0.2), (0.3, -0.2), (0.0, -0.2)] {
             let mut points = standing();
             points[p::RIGHT_WRIST] = Some(Vec3::new(x * H, 0.15 * H, z * H));
-            collision.separate(&mut points, H);
+            collision.separate(&mut points, &[false; POINTS], H);
             depths.push(points[p::RIGHT_WRIST].unwrap().z);
         }
         assert!(depths[1] > 0.0, "it went through the chest: {depths:?}");
         assert!(depths[3] < 0.0, "it could not go round: {depths:?}");
+    }
+
+    #[test]
+    fn an_elbow_the_camera_sees_in_front_of_the_chest_does_not_stay_behind_it() {
+        for (seen, front) in [(true, true), (false, false)] {
+            let mut collision = SelfCollision::new();
+            let mut last = 0.0;
+            // Behind at first, then its depth comes round to the front while it is over the chest.
+            for z in [-0.12, -0.05, 0.05, 0.12] {
+                let mut points = standing();
+                points[p::RIGHT_ELBOW] = Some(Vec3::new(0.0, 0.15 * H, z * H));
+                collision.separate(&mut points, &[seen; POINTS], H);
+                last = points[p::RIGHT_ELBOW].unwrap().z;
+            }
+            assert_eq!(last > 0.0, front, "seen {seen}: {last}");
+        }
     }
 
     #[test]
@@ -432,7 +458,7 @@ mod tests {
         points[p::LEFT_KNEE] = Some(Vec3::new(-0.07 * H, -0.2 * H, 0.01 * H));
         let ankle = points[p::LEFT_ANKLE].unwrap();
         let mut collision = SelfCollision::new();
-        collision.separate(&mut points, H);
+        collision.separate(&mut points, &[false; POINTS], H);
         let knee = points[p::LEFT_KNEE].unwrap();
         assert!(knee.z > 0.01 * H);
         let shift = knee.z - 0.01 * H;
@@ -444,7 +470,7 @@ mod tests {
         // 0.11 of the height from the spine: past the old round torso, inside the chest.
         let mut points = standing();
         points[p::LEFT_WRIST] = Some(Vec3::new(0.11 * H, 0.2 * H, 0.01 * H));
-        SelfCollision::new().separate(&mut points, H);
+        SelfCollision::new().separate(&mut points, &[false; POINTS], H);
         let wrist = points[p::LEFT_WRIST].unwrap();
         assert!(wrist.z > 0.04 * H, "{wrist:?}");
         assert_eq!((wrist.x, wrist.y), (0.11 * H, 0.2 * H));
@@ -457,7 +483,7 @@ mod tests {
         let mut points = standing();
         points[p::LEFT_ELBOW] = Some(Vec3::new(0.15 * H, 0.15 * H, 0.02 * H));
         points[p::LEFT_WRIST] = Some(Vec3::new(-0.13 * H, 0.15 * H, 0.02 * H));
-        SelfCollision::new().separate(&mut points, H);
+        SelfCollision::new().separate(&mut points, &[false; POINTS], H);
         let (elbow, wrist) = (
             points[p::LEFT_ELBOW].unwrap(),
             points[p::LEFT_WRIST].unwrap(),
@@ -479,7 +505,7 @@ mod tests {
         points[p::LEFT_ELBOW] = Some(Vec3::new(0.0, 0.11 * H, 0.15 * H));
         points[p::LEFT_WRIST] = Some(Vec3::new(0.0, 0.0, 0.15 * H));
         let before = points;
-        SelfCollision::new().separate(&mut points, H);
+        SelfCollision::new().separate(&mut points, &[false; POINTS], H);
         assert_eq!(points, before);
     }
 
@@ -513,7 +539,7 @@ mod tests {
     fn a_pose_with_no_contact_is_left_alone() {
         let mut points = standing();
         let mut collision = SelfCollision::new();
-        collision.separate(&mut points, H);
+        collision.separate(&mut points, &[false; POINTS], H);
         assert_eq!(points, standing());
     }
 }

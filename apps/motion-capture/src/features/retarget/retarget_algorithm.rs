@@ -363,6 +363,7 @@ mod tests {
             local: vec![vec![Quat::IDENTITY; count]; 2],
             global: vec![global.clone(), global],
             root: vec![Vec3::new(0.5, 0.53 * 1.7, 0.0); 2],
+            tilt: 0.0,
         };
         let done = retarget(&model_of(&joints), &motion, None).unwrap();
         assert_eq!(done.matched, Matched::Names);

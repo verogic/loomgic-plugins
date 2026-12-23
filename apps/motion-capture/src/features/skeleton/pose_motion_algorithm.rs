@@ -136,8 +136,11 @@ pub fn pose_motion(
     }
     let hands = hands.as_deref();
     let mut collision = SelfCollision::new();
-    for frame in world.iter_mut() {
-        collision.separate(frame, height);
+    for (t, frame) in world.iter_mut().enumerate() {
+        let sure = seen
+            .as_ref()
+            .map_or([false; POINTS], |(_, seen)| seen.sure[t]);
+        collision.separate(frame, &sure, height);
     }
     if let Some((_, seen)) = &seen {
         let to_world = |v: Vec3, turn: f64| turned_back(levelled(v, tilt), turn);
@@ -230,6 +233,7 @@ pub fn pose_motion(
         local,
         global,
         root,
+        tilt,
     }
 }
 
@@ -873,7 +877,7 @@ fn hand_aim(hand: Option<&HandShape>, fore: Option<Vec3>) -> Aim {
 
 /// The place of every joint of the skeleton relative to its hips, turned by `rotations` (each
 /// joint's turn from the rest pose).
-fn joint_places(joints: &[JointSpec], rotations: &[Quat], height: f64) -> Vec<Vec3> {
+pub fn joint_places(joints: &[JointSpec], rotations: &[Quat], height: f64) -> Vec<Vec3> {
     let mut places = vec![Vec3::default(); joints.len()];
     for (at, joint) in joints.iter().enumerate() {
         if let Some(parent) = joint.parent {

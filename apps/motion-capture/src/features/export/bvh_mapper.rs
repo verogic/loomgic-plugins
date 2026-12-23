@@ -113,6 +113,7 @@ mod tests {
             local: vec![vec![Quat::IDENTITY; count]; 3],
             global: vec![vec![Quat::IDENTITY; count]; 3],
             root: vec![Vec3::new(0.0, 0.9, 0.0); 3],
+            tilt: 0.0,
         };
         let text = to_bvh(&motion);
         assert!(text.starts_with("HIERARCHY\nROOT Hips\n"));
