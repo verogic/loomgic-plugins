@@ -1,8 +1,13 @@
 //! What the plugin does.
 
+pub mod camera_pan;
+pub mod cameras;
 pub mod capture;
+pub mod depth_map;
 pub mod detail;
 pub mod export;
+pub mod keypoint_depth;
 pub mod keypoints;
+pub mod natural_motion;
 pub mod retarget;
 pub mod skeleton;

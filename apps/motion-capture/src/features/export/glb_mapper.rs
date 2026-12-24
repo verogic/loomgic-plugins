@@ -172,6 +172,7 @@ mod tests {
             local: vec![vec![Quat::IDENTITY; count]; 2],
             global: vec![vec![Quat::IDENTITY; count]; 2],
             root: vec![Vec3::new(0.0, 0.9, 0.0); 2],
+            tilt: 0.0,
         };
         let glb = Glb::parse(&to_glb(&motion)).unwrap();
         assert_eq!(glb.json["nodes"][0]["name"], "Hips");

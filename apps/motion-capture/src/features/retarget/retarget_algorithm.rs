@@ -51,7 +51,8 @@ pub struct Retargeted {
 
 /// Animates a provided model with the motion: every node matched to one of our joints is turned
 /// so that its bone points where ours points, and the hips move as ours do, scaled by the model's
-/// hip height. The model keeps its own rest pose, meshes and skin; its own animations are
+/// hip height. A foot is turned so that its sole lies as ours does: a foot that is flat on the
+/// floor in the motion stays as flat as the model's rest pose has it. The model keeps its own rest pose, meshes and skin; its own animations are
 /// replaced.
 ///
 /// The model may stand in a T-pose or an A-pose and face any way about the vertical: its facing is
@@ -105,6 +106,15 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
             .filter(|v| v.length() > 1e-6)
             .or_else(|| joint.parent.and_then(|p| to_ours[p].map(|(_, dir): (Quat, Vec3)| dir)))
             .unwrap_or(joint.primary);
+        // A foot is aimed by its sole, which lies flat in the rest pose. The line from the ankle
+        // to the toes slopes down, more so on a model with a high ankle: aimed as a bone, it
+        // would lift the toes and push the heel into the floor.
+        let sole = Vec3::new(bone.x, 0.0, bone.z);
+        let bone = if FEET.contains(&j) && sole.length() > 1e-6 {
+            sole
+        } else {
+            bone
+        };
         let turn = Quat::between_frames(bone, joint.secondary, joint.primary, joint.secondary, joint.secondary);
         to_ours[j] = Some((turn, bone));
     }
@@ -115,12 +125,32 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
         .map(|at| aligned(rest[at].t).y)
         .fold(f64::INFINITY, f64::min);
     let hips_rest = aligned(rest[hips_node].t);
-    let scale = (hips_rest.y - floor).max(1e-6) / (0.53 * motion.height);
+    let scale = (hips_rest.y - floor).max(1e-6) / motion.offset(0).y;
     let animated: Vec<usize> = (0..count).filter(|&n| joint_of[n].is_some()).collect();
+    // The model's feet: the nodes of our ankles and toes and every node below them (a toe end).
+    // Its legs are not as long as ours, so the hips are raised or lowered in each picture until
+    // the lowest of them is as high as it is in the rest pose: on the floor, never in it.
+    let feet: Vec<usize> = (0..count)
+        .filter(|&node| {
+            let mut at = Some(node);
+            while let Some(n) = at {
+                if joint_of[n].is_some_and(|j| FEET.contains(&j)) {
+                    return true;
+                }
+                at = parent[n];
+            }
+            false
+        })
+        .collect();
+    let foot_rest = feet
+        .iter()
+        .map(|&n| aligned(rest[n].t).y)
+        .fold(f64::INFINITY, f64::min);
     let mut turns: Vec<Vec<f32>> = vec![Vec::new(); count];
     let mut hips_places: Vec<f32> = Vec::new();
     for t in 0..motion.times_ms.len() {
         let mut now = vec![Place::ORIGIN; count];
+        let mut hips_above = Place::ORIGIN;
         for &at in &order {
             let above = parent[at].map_or(Place::ORIGIN, |p| now[p]);
             let mut place = above.then(local[at]);
@@ -140,11 +170,24 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
                     hips_rest.z + root.z * scale,
                 );
                 place.t = facing.conjugate().rotate(wanted);
-                let inside = above.inside(place.t);
-                hips_places.extend([inside.x, inside.y, inside.z].map(|v| v as f32));
+                hips_above = above;
             }
             now[at] = place;
         }
+        // Raise or lower the hips (and so the whole body) to put the lowest foot node on the
+        // floor, as our own path keeps our lowest foot on it.
+        let lowest = feet
+            .iter()
+            .map(|&n| aligned(now[n].t).y)
+            .fold(f64::INFINITY, f64::min);
+        let lift = if lowest.is_finite() && foot_rest.is_finite() {
+            foot_rest - lowest
+        } else {
+            0.0
+        };
+        let hips_world = now[hips_node].t + facing.conjugate().rotate(Vec3::new(0.0, lift, 0.0));
+        let inside = hips_above.inside(hips_world);
+        hips_places.extend([inside.x, inside.y, inside.z].map(|v| v as f32));
     }
     write_animation(&mut glb, motion, &animated, &turns, hips_node, &hips_places, &local);
     let driven = (0..joints.len()).filter(|&j| nodes_of[j].is_some()).map(|j| joints[j].name).collect();
@@ -159,6 +202,9 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
         missing,
     })
 }
+
+/// Our ankle and toe joints: the left and right feet and toe bases.
+const FEET: [usize; 4] = [16, 17, 20, 21];
 
 /// Replaces the model's animations with ours. A node given as a matrix is rewritten as a place,
 /// a turn and a size, because glTF animates only those.
@@ -317,6 +363,7 @@ mod tests {
             local: vec![vec![Quat::IDENTITY; count]; 2],
             global: vec![global.clone(), global],
             root: vec![Vec3::new(0.5, 0.53 * 1.7, 0.0); 2],
+            tilt: 0.0,
         };
         let done = retarget(&model_of(&joints), &motion, None).unwrap();
         assert_eq!(done.matched, Matched::Names);
@@ -347,7 +394,18 @@ mod tests {
         assert!((forearm - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-6, "{forearm:?}");
         let upper_arm = (world[9].t - world[8].t).normalized().unwrap();
         assert!((upper_arm - Vec3::new(-1.0, 0.0, 0.0)).length() < 1e-6, "{upper_arm:?}");
+        // Our feet are flat, so the model's feet stay as its rest pose has them: the toes on the
+        // floor (the lowest foot node, at its rest height, 0) and the ankles above them.
+        let lowest = [17, 18, 21, 22].iter().map(|&n| world[n].t.y).fold(f64::INFINITY, f64::min);
+        assert!(lowest.abs() < 1e-6, "{lowest}");
+        for (ankle, toes) in [(17, 18), (21, 22)] {
+            let rise = world[ankle].t.y - world[toes].t.y;
+            assert!((rise - 0.039 * 1.7).abs() < 1e-6, "the ankle is {rise} m above the toes");
+        }
         let hips = world[1].t;
-        assert!((hips - Vec3::new(-0.5, 0.53 * 1.7, 0.0)).length() < 1e-6, "{hips:?}");
+        assert!(
+            (hips - Vec3::new(-0.5, 0.53 * 1.7, 0.0)).length() < 1e-6,
+            "{hips:?}"
+        );
     }
 }
