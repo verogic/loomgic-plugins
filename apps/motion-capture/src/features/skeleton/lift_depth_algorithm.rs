@@ -85,6 +85,14 @@ const MAP: f64 = 4.0;
 /// How much a pose whose centre of mass lies beyond the feet costs, for each tenth of a metre
 /// (up to three tenths, so that a jump is not forced down).
 const BALANCE: f64 = 2.0;
+/// How much two feet cost whose depths go against the floor (see [`feet_cost`]).
+const FEET: f64 = 8.0;
+/// The height difference of the ankles in the picture, in metres, from which it tells which one is
+/// farther away, and the ones between which it stops to tell: that foot is lifted.
+const FEET_CLEAR: f64 = 0.04;
+const FEET_LIFTED: (f64, f64) = (0.2, 0.3);
+/// The depth difference of the ankles, in metres, that costs in full.
+const FEET_APART: f64 = 0.1;
 /// The places in [`LIMBS`] of the upper arm and the forearm of the left and of the right arm.
 const ARMS: [[usize; 2]; 2] = [[2, 3], [4, 5]];
 /// How thick the torso is around the spine, as a share of the height, with an arm around it.
@@ -828,7 +836,7 @@ fn bone_in_torso(at: &[Option<Vec3>; POINTS], from: Vec3, to: Vec3, radius: f64)
 
 /// Chooses the depth signs of both legs together (sixteen ways in each picture) for the whole
 /// video, so that besides the rules and smooth motion, the centre of mass stays
-/// over the feet and a bone seldom changes its sign ([`FLIP`]); then places the knees and the
+/// over the feet, the foot that is higher in the picture is the farther one ([`feet_cost`]) and a bone seldom changes its sign ([`FLIP`]); then places the knees and the
 /// ankles.
 fn solve_legs(
     frames: &[Points],
@@ -887,7 +895,7 @@ fn solve_legs(
                         })
                         .sum();
                     let off = off_balance(&at, height, up).unwrap_or(0.0);
-                    bones + BALANCE * (off / 0.1).min(3.0)
+                    bones + BALANCE * (off / 0.1).min(3.0) + feet_cost(&at)
                 })
                 .collect()
         })
@@ -910,6 +918,22 @@ fn solve_legs(
         .map(|(t, &state)| placed(t, state))
         .collect();
     points.copy_from_slice(&chosen);
+}
+
+/// What the depths of the two ankles cost against the floor. The camera is above the floor, so of
+/// two feet that stand, the one farther away is higher in the picture. Where the legs cross in the
+/// picture, this tells the leg in front from the one behind. A foot that is much higher than the
+/// other one is lifted, and tells nothing.
+fn feet_cost(at: &[Option<Vec3>; POINTS]) -> f64 {
+    let (Some(left), Some(right)) = (at[p::LEFT_ANKLE], at[p::RIGHT_ANKLE]) else {
+        return 0.0;
+    };
+    // y goes down and z goes away.
+    let line = left - right;
+    let (height, (from, to)) = (line.y.abs(), FEET_LIFTED);
+    let tells = (height / FEET_CLEAR).min(1.0) * ((to - height) / (to - from)).clamp(0.0, 1.0);
+    let wrong = (line.z * line.y.signum() / FEET_APART).clamp(0.0, 1.0);
+    FEET * tells * wrong
 }
 
 /// What a leg bone costs for reaching along the line of sight, level with the floor (`sight`):
@@ -1248,6 +1272,23 @@ mod tests {
             learned_cost(None, p::LEFT_HIP, p::LEFT_KNEE, away, 1.7),
             0.0
         );
+    }
+
+    #[test]
+    fn of_two_standing_feet_the_higher_one_in_the_picture_is_farther_away() {
+        let feet = |height: f64, depth: f64| {
+            let mut at = [None; POINTS];
+            at[p::LEFT_ANKLE] = Some(Vec3::new(0.1, 0.8 - height, 3.0 + depth));
+            at[p::RIGHT_ANKLE] = Some(Vec3::new(0.0, 0.8, 3.0));
+            feet_cost(&at)
+        };
+        assert_eq!(feet(0.06, 0.25), 0.0);
+        assert_eq!(feet(0.06, -0.25), FEET);
+        assert_eq!(feet(-0.06, 0.25), FEET);
+        // Level feet tell nothing, and neither does a kick.
+        assert_eq!(feet(0.0, -0.25), 0.0);
+        assert_eq!(feet(0.5, -0.25), 0.0);
+        assert_eq!(feet_cost(&[None; POINTS]), 0.0);
     }
 
     #[test]
