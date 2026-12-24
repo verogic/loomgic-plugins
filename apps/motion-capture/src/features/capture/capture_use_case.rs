@@ -12,6 +12,8 @@ use crate::features::cameras::{see_in_3d, Clip};
 use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
+use crate::features::hand_contact::{join_depths, joined_hands};
+use crate::features::hand_state::hold_open_or_closed;
 use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::natural_motion::{locate_natural_motion_model, with_natural_depths};
@@ -145,6 +147,13 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         nearness.as_deref(),
         Some(&keypoint_depths),
     );
+    // With one camera each arm gets its depth by itself: hands that touch are brought together.
+    let joined = if more.is_empty() {
+        joined_hands(&main.times_ms, &main.frames, &lifted.scale)
+    } else {
+        vec![false; main.frames.len()]
+    };
+    join_depths(&main.times_ms, &joined, &mut lifted);
     let mut seen_by = None;
     if !more.is_empty() {
         let mut others = Vec::new();
@@ -177,10 +186,13 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     }
     let hand_shapes: Option<Vec<[Option<HandShape>; 2]>> = (options.detail == Detail::WholeBody)
         .then(|| {
-            main.hands
+            let mut hands: Vec<_> = main
+                .hands
                 .iter()
                 .map(|both| both.clone().map(|hand| hand.map(|h| h.shape)))
-                .collect()
+                .collect();
+            hold_open_or_closed(&main.times_ms, &mut hands);
+            hands
         });
     // One camera: where and how large the picture shows the person tells where they are, once
     // the camera's own motion is taken out. A phone's main camera is taken.
@@ -227,6 +239,7 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     if let (Some(model), Some(seen)) = (&natural_model, &seen) {
         cancel.progress("checking that the movement is natural");
         lifted = with_natural_depths(model, &motion, &lifted, &main.frames, &seen.turn)?;
+        join_depths(&main.times_ms, &joined, &mut lifted);
         motion = pose(&lifted);
     }
     let animation = write_file(
