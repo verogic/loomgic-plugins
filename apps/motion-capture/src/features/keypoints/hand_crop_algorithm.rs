@@ -15,23 +15,62 @@ pub struct HandCrop {
     pub down: (f64, f64),
 }
 
-/// The square for the hand at `wrist`, given its `elbow`: centred a little past the wrist along
-/// the forearm, 1.5 forearms wide (at least 24 pixels).
+/// One way to look at a hand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HandLook {
+    /// How far the hand is taken to bend from the line of the forearm, in degrees.
+    pub bend: f64,
+    /// Whether the picture is mirrored: a left hand then looks like a right one.
+    pub mirrored: bool,
+}
+
+/// The ways each hand is looked at. The model reads a hand best with its fingers up and gives
+/// up when they point elsewhere, and it reads the mirrored picture a little differently.
+pub const HAND_LOOKS: [HandLook; 10] = [
+    look(0.0, false),
+    look(-60.0, false),
+    look(-30.0, false),
+    look(30.0, false),
+    look(60.0, false),
+    look(0.0, true),
+    look(-60.0, true),
+    look(-30.0, true),
+    look(30.0, true),
+    look(60.0, true),
+];
+
+const fn look(bend: f64, mirrored: bool) -> HandLook {
+    HandLook { bend, mirrored }
+}
+
+/// The square for the hand at `wrist`, given its `elbow`, for one way to `look` at it: 1.5
+/// forearms wide (at least 24 pixels), centred a little past the wrist along the forearm, or
+/// along the way the hand is taken to bend.
 ///
 /// # Returns
 ///
 /// The square, or `None` when the wrist and the elbow are at the same place.
-pub fn hand_crop(wrist: (f64, f64), elbow: (f64, f64)) -> Option<HandCrop> {
+pub fn hand_crop(wrist: (f64, f64), elbow: (f64, f64), look: HandLook) -> Option<HandCrop> {
     let along = (wrist.0 - elbow.0, wrist.1 - elbow.1);
     let length = (along.0 * along.0 + along.1 * along.1).sqrt();
     if length < 1.0 {
         return None;
     }
-    let up = (along.0 / length, along.1 / length);
+    let (sin, cos) = look.bend.to_radians().sin_cos();
+    let fore = (along.0 / length, along.1 / length);
+    let up = (fore.0 * cos - fore.1 * sin, fore.0 * sin + fore.1 * cos);
+    let side = (length * 1.5).max(24.0);
+    // A bent hand turns about the wrist, so the wrist stays nearer to the middle.
+    let ahead = if look.bend == 0.0 {
+        length * 0.45
+    } else {
+        side * 0.2
+    };
+    let across = if look.mirrored { -1.0 } else { 1.0 };
     Some(HandCrop {
-        centre: (wrist.0 + up.0 * length * 0.45, wrist.1 + up.1 * length * 0.45),
-        side: (length * 1.5).max(24.0),
-        right: (-up.1, up.0),
+        centre: (wrist.0 + up.0 * ahead, wrist.1 + up.1 * ahead),
+        side,
+        right: (-up.1 * across, up.0 * across),
         down: (-up.0, -up.1),
     })
 }
@@ -108,15 +147,26 @@ mod tests {
     #[test]
     fn the_square_points_the_forearm_up_and_maps_back_to_the_picture() {
         // A forearm pointing to the right: the square's up is the picture's right.
-        let crop = hand_crop((100.0, 50.0), (60.0, 50.0)).unwrap();
+        let crop = hand_crop((100.0, 50.0), (60.0, 50.0), HAND_LOOKS[0]).unwrap();
         assert_eq!(crop.centre, (118.0, 50.0));
         assert_eq!(crop.side, 60.0);
         let top_middle = crop.to_picture(112.0, 0.0);
         assert!((top_middle.0 - 148.0).abs() < 1e-9 && (top_middle.1 - 50.0).abs() < 1e-9);
-        assert!(hand_crop((5.0, 5.0), (5.0, 5.0)).is_none());
+        assert!(hand_crop((5.0, 5.0), (5.0, 5.0), HAND_LOOKS[0]).is_none());
         let rgb = vec![255u8; 200 * 100 * 3];
         let pixels = crop.sample(&rgb, (200, 100));
         assert_eq!(pixels.len(), HAND_SIDE * HAND_SIDE * 3);
         assert!(pixels.iter().all(|&v| (0.0..=1.0).contains(&v)));
+    }
+
+    #[test]
+    fn a_bent_look_turns_the_square_and_a_mirrored_one_swaps_its_sides() {
+        let crop = |look| hand_crop((100.0, 50.0), (60.0, 50.0), look).unwrap();
+        // The forearm points to the right; a bend of 60° points the square's up down there.
+        let down = crop(look(60.0, false)).down;
+        assert!((down.0 + 0.5).abs() < 1e-9 && (down.1 + 0.75_f64.sqrt()).abs() < 1e-9);
+        let (plain, mirrored) = (crop(look(0.0, false)), crop(look(0.0, true)));
+        assert_eq!(plain.down, mirrored.down);
+        assert_eq!(plain.right.1, -mirrored.right.1);
     }
 }

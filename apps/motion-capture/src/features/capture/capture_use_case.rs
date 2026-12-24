@@ -13,6 +13,7 @@ use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
 use crate::features::hand_contact::{join_depths, joined_hands};
+use crate::features::hand_state::hold_open_or_closed;
 use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::natural_motion::{locate_natural_motion_model, with_natural_depths};
@@ -185,10 +186,13 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
     }
     let hand_shapes: Option<Vec<[Option<HandShape>; 2]>> = (options.detail == Detail::WholeBody)
         .then(|| {
-            main.hands
+            let mut hands: Vec<_> = main
+                .hands
                 .iter()
                 .map(|both| both.clone().map(|hand| hand.map(|h| h.shape)))
-                .collect()
+                .collect();
+            hold_open_or_closed(&main.times_ms, &mut hands);
+            hands
         });
     // One camera: where and how large the picture shows the person tells where they are, once
     // the camera's own motion is taken out. A phone's main camera is taken.

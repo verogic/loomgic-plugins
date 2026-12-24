@@ -1,4 +1,4 @@
-use crate::features::skeleton::{Point2, Points, POINTS};
+use crate::features::skeleton::{point as p, Point2, Points, POINTS};
 
 use super::clean_track_algorithm::person_size;
 
@@ -13,6 +13,18 @@ const FARTHEST: f64 = 0.25;
 /// What a keypoint costs that the network is not sure of, and one that no other reading confirms.
 const UNSURE: f64 = 1.0;
 const ALONE: f64 = 0.5;
+/// What a reading costs that has the same joint of the left and of the right limb on one spot, and
+/// how far apart (in heights of the person) the two are when it costs nothing. Where two limbs
+/// cross, a reading often gives the place of the limb in front to both.
+const ONE_SPOT: f64 = 0.5;
+const SPOT: f64 = 0.08;
+/// The joints of a left limb with the same joints of the right one.
+const PAIRS: [(usize, usize); 4] = [
+    (p::LEFT_ELBOW, p::RIGHT_ELBOW),
+    (p::LEFT_WRIST, p::RIGHT_WRIST),
+    (p::LEFT_KNEE, p::RIGHT_KNEE),
+    (p::LEFT_ANKLE, p::RIGHT_ANKLE),
+];
 /// The time between two pictures for which [`MOVE`] holds; a longer step costs less.
 const STEP_MS: f64 = 1000.0 / 30.0;
 /// The readings from this one on are closer crops, in which the network gives lower scores for
@@ -22,8 +34,9 @@ const CLOSE_SCORE: f64 = 1.35;
 
 /// Takes one place for each keypoint of each picture out of several readings. Where the readings
 /// drift apart, their mean is a place where no reading saw the keypoint. So one of them is chosen,
-/// for the whole video at once (Viterbi): a sure one, which others confirm, and which does not
-/// jump away from the pictures before and after. The place is then the mean of the readings that
+/// for the whole video at once (Viterbi): a sure one, which others confirm, which does not jump
+/// away from the pictures before and after, and which does not have the left and the right limb on
+/// one spot where another reading tells them apart. The place is then the mean of the readings that
 /// say the same as the chosen one.
 ///
 /// # Parameters
@@ -55,14 +68,24 @@ pub fn choose_reading(times_ms: &[u64], readings: &[Vec<Points>]) -> Vec<Points>
                 points.map(|(way, r)| weighed(r[joint], way)).collect()
             })
             .collect();
+        let other = PAIRS.iter().find_map(|&(left, right)| match joint {
+            _ if joint == left => Some(right),
+            _ if joint == right => Some(left),
+            _ => None,
+        });
         let mut costs: Vec<f64> = Vec::new();
         let mut from: Vec<Vec<usize>> = Vec::with_capacity(ways.len());
         for (i, points) in ways.iter().enumerate() {
             let mut now = Vec::with_capacity(points.len());
             let mut back = Vec::with_capacity(points.len());
-            for point in points {
-                let own =
-                    UNSURE * (1.0 - point.score) + ALONE * (1.0 - support(point, points, size));
+            for (way, point) in points.iter().enumerate() {
+                let one_spot = other.map_or(0.0, |other| {
+                    let gap = apart(point, &readings[known[i]][way][other]) / size;
+                    (1.0 - gap / SPOT).max(0.0)
+                });
+                let own = UNSURE * (1.0 - point.score)
+                    + ALONE * (1.0 - support(point, points, size))
+                    + ONE_SPOT * one_spot;
                 let (before, cost) = match i.checked_sub(1) {
                     None => (0, 0.0),
                     Some(last) => {
@@ -141,7 +164,6 @@ fn middle_near(point: &Point2, points: &[Point2], size: f64) -> Point2 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::skeleton::point as p;
 
     /// A body 300 pixels high whose right wrist is at `(x, y)`.
     fn body(x: f64, y: f64, score: f64) -> Points {
@@ -198,5 +220,26 @@ mod tests {
         assert_eq!(points[1][p::RIGHT_WRIST].score, 0.0);
         assert_eq!(points[2][p::RIGHT_WRIST].y, 50.0);
         assert!(choose_reading(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_reading_with_both_wrists_on_one_spot_gives_way_to_one_that_tells_them_apart() {
+        // The left wrist is at (60, 50) in every reading. The closer crops put the right one there
+        // too, with a better score.
+        let way = |x: f64, score: f64| {
+            let mut body = body(x, 50.0, score);
+            body[p::LEFT_WRIST] = Point2 {
+                x: 60.0,
+                y: 50.0,
+                score: 0.9,
+            };
+            body
+        };
+        let ways = vec![way(20.0, 0.6), way(21.0, 0.6), way(62.0, 0.5), way(62.0, 0.5)];
+        let points = choose_reading(&times(5), &vec![ways; 5]);
+        assert!((points[2][p::RIGHT_WRIST].x - 20.5).abs() < 0.1);
+        // Hands that touch are on one spot in every reading, and stay there.
+        let points = choose_reading(&times(5), &vec![vec![way(62.0, 0.6); 4]; 5]);
+        assert!((points[2][p::RIGHT_WRIST].x - 62.0).abs() < 1e-9);
     }
 }
