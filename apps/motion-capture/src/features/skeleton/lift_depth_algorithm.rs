@@ -85,8 +85,9 @@ const MAP: f64 = 4.0;
 /// How much a pose whose centre of mass lies beyond the feet costs, for each tenth of a metre
 /// (up to three tenths, so that a jump is not forced down).
 const BALANCE: f64 = 2.0;
-/// How much two feet cost whose depths go against the floor (see [`feet_cost`]).
-const FEET: f64 = 8.0;
+/// How much two feet cost whose depths go against the floor (see [`feet_cost`]): little, as a foot
+/// that is lifted a hand high looks the same as one that stands farther away.
+const FEET: f64 = 3.0;
 /// The height difference of the ankles in the picture, in metres, from which it tells which one is
 /// farther away, and the ones between which it stops to tell: that foot is lifted.
 const FEET_CLEAR: f64 = 0.04;
