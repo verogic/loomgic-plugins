@@ -14,10 +14,11 @@ use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
 use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
+use crate::features::natural_motion::{locate_natural_motion_model, with_natural_depths};
 use crate::features::retarget::retarget;
 use crate::features::skeleton::{
-    join_views, lift_depth, picture_scale, point, pose_motion, seen_place, HandShape, Points,
-    POINTS,
+    join_views, lift_depth, picture_scale, point, pose_motion, seen_place, HandShape, Lifted,
+    Points, POINTS,
 };
 
 use super::capture_options_contract::Detail;
@@ -85,6 +86,12 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         None
     };
     let keypoint_depth_model = locate_keypoint_depth_model(cancel)?;
+    // With more cameras the depth is measured, not guessed.
+    let natural_model = if more.is_empty() {
+        Some(locate_natural_motion_model(cancel)?)
+    } else {
+        None
+    };
     let hands = match options.detail {
         Detail::WholeBody => Some(locate_hand_model(cancel)?),
         _ => None,
@@ -204,14 +211,24 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
             ))
         }
     };
-    let motion = pose_motion(
-        main.person,
-        &main.times_ms,
-        &lifted,
-        hand_shapes.as_deref(),
-        options.height,
-        seen.as_ref(),
-    );
+    let pose = |lifted: &Lifted| {
+        pose_motion(
+            main.person,
+            &main.times_ms,
+            lifted,
+            hand_shapes.as_deref(),
+            options.height,
+            seen.as_ref(),
+        )
+    };
+    let mut motion = pose(&lifted);
+    // The last check: where the limbs of a person who moves like this naturally are. The body
+    // rules and the picture then have the last word again.
+    if let (Some(model), Some(seen)) = (&natural_model, &seen) {
+        cancel.progress("checking that the movement is natural");
+        lifted = with_natural_depths(model, &motion, &lifted, &main.frames, &seen.turn)?;
+        motion = pose(&lifted);
+    }
     let animation = write_file(
         &work_dir,
         "motion-capture",

@@ -21,6 +21,9 @@ pub struct Motion {
     pub global: Vec<Vec<Quat>>,
     /// For each picture, where the hips are in the world, in metres (Y up, the floor at 0).
     pub root: Vec<Vec3>,
+    /// How far the world was turned about the left–right axis of the camera to make the floor
+    /// level, in radians.
+    pub tilt: f64,
 }
 
 impl Motion {
