@@ -3,4 +3,4 @@
 
 mod hold_open_or_closed_algorithm;
 
-pub use hold_open_or_closed_algorithm::hold_open_or_closed;
+pub use hold_open_or_closed_algorithm::{finger_reach, hold_open_or_closed};

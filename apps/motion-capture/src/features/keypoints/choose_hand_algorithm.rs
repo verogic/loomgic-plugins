@@ -1,3 +1,4 @@
+use crate::features::hand_state::finger_reach;
 use crate::shared::geometry::{Quat, Vec3};
 
 use super::read_hand_use_case::{HandRead, HandSeen};
@@ -12,6 +13,12 @@ const ALONE: f64 = 1.0;
 /// over how much more the cost grows to [`AWAY`].
 const AT_WRIST: f64 = 0.15;
 const AWAY_RAMP: f64 = 0.4;
+/// What a read costs with fingers longer than a hand has: the model takes a forearm that passes
+/// behind a fist for its fingers. The fingertips of a flat hand reach 1.9 times as far as the
+/// knuckles; the cost grows from there over the ramp.
+const TOO_LONG: f64 = 2.0;
+const FLAT: f64 = 1.9;
+const TOO_LONG_RAMP: f64 = 0.2;
 /// Two reads that turn the hand less than this from each other say the same, in degrees.
 const SAME: f64 = 35.0;
 /// What it costs to turn the hand by this many degrees between two reads, and the most it costs.
@@ -167,6 +174,9 @@ fn own_cost(read: &HandRead, right: bool) -> f64 {
     UNSURE * (1.0 - read.hand.score)
         + OTHER_HAND * (1.0 - this_hand)
         + AWAY * ((read.off - AT_WRIST) / AWAY_RAMP).clamp(0.0, 1.0)
+        + finger_reach(&read.hand.shape).map_or(0.0, |reach| {
+            TOO_LONG * ((reach - FLAT) / TOO_LONG_RAMP).clamp(0.0, 1.0)
+        })
 }
 
 /// The share of the scores of all reads of a picture that turn the hand as read `k` does, itself
@@ -236,6 +246,23 @@ mod tests {
         let turns = taken(reads);
         assert_eq!(turns[4], None);
         assert_eq!(turns[5], Some(0.0));
+    }
+
+    #[test]
+    fn a_forearm_behind_a_fist_is_not_taken_for_its_fingers() {
+        let with_tips = |turn: f64, score: f64, tips: f64| {
+            let mut read = read(turn, score, 0.9);
+            read.hand.shape[13] = read.hand.shape[9];
+            for knuckle in [5, 9, 13, 17] {
+                read.hand.shape[knuckle + 3] = read.hand.shape[knuckle] * tips;
+            }
+            read
+        };
+        let reads = vec![vec![with_tips(0.0, 0.6, 1.0), with_tips(90.0, 0.8, 2.3)]; 9];
+        assert_eq!(taken(reads), vec![Some(0.0); 9]);
+        // Without the false fingers the surer read is taken.
+        let reads = vec![vec![with_tips(0.0, 0.6, 1.0), with_tips(90.0, 0.8, 1.8)]; 9];
+        assert_eq!(taken(reads), vec![Some(90.0); 9]);
     }
 
     #[test]

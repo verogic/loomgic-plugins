@@ -1,10 +1,9 @@
 use crate::features::skeleton::HandShape;
-use crate::shared::geometry::Vec3;
 
 /// The knuckle of each of the four fingers (not the thumb) among the landmarks; the next two
 /// joints and the tip follow it.
 const KNUCKLES: [usize; 4] = [5, 9, 13, 17];
-/// The reach of the fingers (see [`reach`]) between a closed and an open hand, the distance from
+/// The reach of the fingers (see [`finger_reach`]) between a closed and an open hand, the distance from
 /// it that counts once, and the most a read counts.
 const BETWEEN: f64 = 1.35;
 const CLEAR: f64 = 0.2;
@@ -36,7 +35,7 @@ pub fn hold_open_or_closed(times_ms: &[u64], hands: &mut [[Option<HandShape>; 2]
         let read: Vec<(usize, f64)> = hands
             .iter()
             .enumerate()
-            .filter_map(|(t, both)| Some((t, reach(both[side].as_ref()?)?)))
+            .filter_map(|(t, both)| Some((t, finger_reach(both[side].as_ref()?)?)))
             .collect();
         for (&(t, reach), closed) in read.iter().zip(closed(times_ms, &read)) {
             let Some(hand) = hands[t][side].as_mut() else {
@@ -52,8 +51,16 @@ pub fn hold_open_or_closed(times_ms: &[u64], hands: &mut [[Option<HandShape>; 2]
 }
 
 /// How far the tips of the four fingers are from the wrist, against their knuckles: nearly 2 for a
-/// flat hand, about 1 for a fist. `None` for a hand without a size.
-fn reach(hand: &HandShape) -> Option<f64> {
+/// flat hand, about 1 for a fist.
+///
+/// # Parameters
+///
+/// - `hand`: the landmarks of the hand.
+///
+/// # Returns
+///
+/// The mean of the four fingers, or `None` for a hand without a size.
+pub fn finger_reach(hand: &HandShape) -> Option<f64> {
     let mut sum = 0.0;
     for knuckle in KNUCKLES {
         let palm = (hand[knuckle] - hand[0]).length();
@@ -119,6 +126,7 @@ fn bend_fingers(hand: &mut HandShape, left: bool, bends: [f64; 3]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::geometry::Vec3;
 
     /// A left hand that points to the right of the picture with the palm down (the thumb away
     /// from the camera), its fingers bent by `bends`.
@@ -141,7 +149,7 @@ mod tests {
         hold_open_or_closed(&times, &mut both);
         assert!(both.iter().all(|both| both[1].is_none()));
         let left = both.iter().map(|both| both[0].as_ref().unwrap());
-        left.map(|hand| reach(hand).unwrap()).collect()
+        left.map(|hand| finger_reach(hand).unwrap()).collect()
     }
 
     #[test]
@@ -150,7 +158,7 @@ mod tests {
         let times: Vec<u64> = (0..6).map(|t| t * 66).collect();
         hold_open_or_closed(&times, &mut hands);
         let fist = hands[3][0].unwrap();
-        assert!(reach(&fist).unwrap() < 1.05, "{:?}", reach(&fist));
+        assert!(finger_reach(&fist).unwrap() < 1.05, "{:?}", finger_reach(&fist));
         // The thumb of this left hand is nearer to the camera, so its palm looks down.
         assert!(fist[10].y > 0.02, "{:?}", fist[10]);
     }
@@ -171,7 +179,7 @@ mod tests {
         let (open, fist) = (hand([20.0, 25.0, 10.0]), hand([70.0, 80.0, 50.0]));
         let hands = (0..20).map(|t| if t < 10 { open } else { fist });
         let held = held(hands.collect());
-        assert!((held[5] - reach(&open).unwrap()).abs() < 1e-12);
+        assert!((held[5] - finger_reach(&open).unwrap()).abs() < 1e-12);
         assert!(held[9] > 1.35 && held[10] < 1.05, "{held:?}");
     }
 }
