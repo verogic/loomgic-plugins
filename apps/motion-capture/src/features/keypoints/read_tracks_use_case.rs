@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use loomgicplugins_body_pose::models::{ModelPaths, ModelSpec};
 use loomgicplugins_body_pose::people::{Keypoint, Person};
-use loomgicplugins_body_pose::pose::{find_people, read_person_again, FindSettings};
+use loomgicplugins_body_pose::pose::{
+    find_people, read_arms_again, read_person_again, FindSettings,
+};
 use loomgicplugins_body_pose::tracking::track_people;
 use loomgicplugins_frame_reader::VideoRegion;
 use loomgicplugins_onnx_device::{DeviceChoice, DeviceReport};
@@ -157,6 +159,34 @@ pub fn read_tracks(
                 sample.map_or(0.0, |sample| f64::from(sample.person.height())),
             ));
         }
+        // The arms are read once more, now that it is known where they are.
+        let points = choose_reading(&times_ms, &readings);
+        for at in 0..span {
+            if readings[at].is_empty() {
+                continue;
+            }
+            if cancel.is_cancelled() {
+                return Err(Failure::named("CANCELLED", "cancelled"));
+            }
+            if at % 10 == 0 {
+                cancel.progress(&format!("arms: {at} of {span} pictures"));
+            }
+            let (rgb, size, factor) = picture_at(video, enhanced, first + at, times_ms[at])?;
+            let around = &points[at.saturating_sub(1)..(at + 2).min(span)];
+            let mut arms = read_arms_again(
+                settings.model,
+                &settings.paths,
+                settings.device,
+                rgb,
+                size,
+                &arm_places(around, factor),
+                (sureness[at].1 / factor) as f32,
+            )?;
+            for keypoint in arms.iter_mut().flatten() {
+                scale_keypoint(keypoint, factor);
+            }
+            readings[at].extend(arms.iter().map(|way| to_halpe(&numbers(way))));
+        }
         let points = choose_reading(&times_ms, &readings);
         let mut hands = vec![[None, None]; span];
         if let Some(model) = &settings.hands {
@@ -200,6 +230,18 @@ pub fn read_tracks(
     }
     tracks.sort_by_key(|track| std::cmp::Reverse(track.frames.len()));
     Ok((tracks, report))
+}
+
+/// Where the arms and the hips are in a picture and in those beside it (a fast hand is elsewhere
+/// in the next one), in the picture's pixels. `factor` brings them to the video's.
+fn arm_places(frames: &[Points], factor: f64) -> Vec<(f32, f32)> {
+    let arms = p::LEFT_SHOULDER..=p::RIGHT_HIP;
+    frames
+        .iter()
+        .flat_map(|points| &points[arms.clone()])
+        .filter(|point| point.score > 0.0)
+        .map(|point| ((point.x / factor) as f32, (point.y / factor) as f32))
+        .collect()
 }
 
 /// A picture as rgb24 bytes, its size (width, height) and the factor to the video's pixels.

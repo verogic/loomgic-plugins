@@ -17,6 +17,7 @@ use crate::features::hand_state::hold_open_or_closed;
 use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::natural_motion::{locate_natural_motion_model, with_natural_depths};
+use crate::features::picture_check::check_picture;
 use crate::features::retarget::retarget;
 use crate::features::skeleton::{
     join_views, lift_depth, picture_scale, point, pose_motion, seen_place, HandShape, Lifted,
@@ -289,6 +290,19 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         "poseModel": options.model.name,
         "device": report.map(|report| report.to_value()),
     });
+    // One camera: the finished figure is held against the picture.
+    if let Some(seen) = &seen {
+        let check = check_picture(&motion, &main.frames, &seen.turn);
+        result["pictureCheck"] = json!({
+            "agrees": check.agrees,
+            "moments": check.moments.iter().map(|moment| json!({
+                "limb": moment.limb,
+                "fromMs": moment.from_ms,
+                "toMs": moment.to_ms,
+                "degrees": moment.degrees.round(),
+            })).collect::<Vec<_>>(),
+        });
+    }
     if let Some(seen) = &seen_by {
         result["placedFromViews"] = json!(seen.placed);
         result["cameras"] = seen

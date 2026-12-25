@@ -435,6 +435,24 @@
               "unit": "ms"
             }
           },
+          "pictureCheck": {
+            "title": "Agreement with the picture",
+            "type": "object",
+            "description": "With one camera: how well the arms and legs of the finished figure point as the picture shows them. agrees is the share that does (0 to 1); moments [{limb, fromMs, toMs, degrees}] are the stretches where one does not, to look at first.",
+            "properties": {
+              "agrees": {
+                "title": "Share that agrees",
+                "type": "number"
+              },
+              "moments": {
+                "title": "Moments to look at",
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
           "needsDetail": {
             "title": "Where it was unclear",
             "type": "object",
