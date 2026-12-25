@@ -2,7 +2,7 @@ use crate::features::skeleton::{body, joint_places, Motion};
 use crate::shared::geometry::Quat;
 use crate::shared::smoothing::window;
 
-use super::hold_open_or_closed_algorithm::BETWEEN;
+use super::hold_open_or_closed_algorithm::{BETWEEN, CLEAR};
 
 /// The joints of one hand's fingers: five fingers of three joints and a tip, after the body.
 const JOINTS: usize = 20;
@@ -15,7 +15,8 @@ const RADIUS: usize = 2;
 ///
 /// Between two reads the fingers go slowly from one to the other. When the hand was closed in
 /// between, but no read was good enough to give its shape, they stay open. In such a picture the
-/// fingers are those of the nearest picture in which they do what the hand does. The hand keeps
+/// fingers are those of the nearest picture in which they do what the hand does (a fist must be a
+/// clear one: every fist that was read is). The hand keeps
 /// its own turn.
 ///
 /// # Parameters
@@ -45,7 +46,11 @@ pub fn carry_fingers(motion: &mut Motion, closed: &[[Option<bool>; 2]]) {
                     away(knuckle + 3) / away(knuckle)
                 });
                 let reach = reach.iter().sum::<f64>() / reach.len() as f64;
-                closed[side].is_none_or(|closed| closed == (reach < BETWEEN))
+                match closed[side] {
+                    Some(true) => reach < BETWEEN - CLEAR,
+                    Some(false) => reach >= BETWEEN,
+                    None => true,
+                }
             })
             .collect();
         let nearest = |t: usize| {

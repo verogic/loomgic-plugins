@@ -6,7 +6,7 @@ const KNUCKLES: [usize; 4] = [5, 9, 13, 17];
 /// The reach of the fingers (see [`finger_reach`]) between a closed and an open hand, the distance from
 /// it that counts once, and the most a read counts.
 pub(super) const BETWEEN: f64 = 1.35;
-const CLEAR: f64 = 0.2;
+pub(super) const CLEAR: f64 = 0.2;
 const MOST: f64 = 2.0;
 /// What it costs to open or to close.
 const CHANGE: f64 = 3.0;
