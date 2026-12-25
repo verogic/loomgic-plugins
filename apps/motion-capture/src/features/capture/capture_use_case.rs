@@ -14,7 +14,7 @@ use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
 use crate::features::foot_contact::plant_feet;
 use crate::features::hand_contact::{join_depths, joined_hands};
-use crate::features::hand_state::hold_open_or_closed;
+use crate::features::hand_state::{carry_fingers, hold_open_or_closed};
 use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
 use crate::features::keypoints::{locate_hand_model, read_tracks, Enhanced, ReadSettings};
 use crate::features::natural_motion::{locate_natural_motion_model, with_natural_depths};
@@ -186,6 +186,7 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         lifted = join_views(&lifted, &seen.points);
         seen_by = Some(seen);
     }
+    let mut hands_closed = Vec::new();
     let hand_shapes: Option<Vec<[Option<HandShape>; 2]>> = (options.detail == Detail::WholeBody)
         .then(|| {
             let mut hands: Vec<_> = main
@@ -193,7 +194,7 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
                 .iter()
                 .map(|both| both.clone().map(|hand| hand.map(|h| h.shape)))
                 .collect();
-            hold_open_or_closed(&main.times_ms, &mut hands);
+            hands_closed = hold_open_or_closed(&main.times_ms, &main.open, &mut hands);
             hands
         });
     // One camera: where and how large the picture shows the person tells where they are, once
@@ -243,6 +244,9 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         lifted = with_natural_depths(model, &motion, &lifted, &main.frames, &seen.turn)?;
         join_depths(&main.times_ms, &joined, &mut lifted);
         motion = pose(&lifted);
+    }
+    if hand_shapes.is_some() {
+        carry_fingers(&mut motion, &hands_closed);
     }
     if seen.is_some() {
         plant_feet(&mut motion);
