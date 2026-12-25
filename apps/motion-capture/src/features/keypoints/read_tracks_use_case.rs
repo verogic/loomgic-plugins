@@ -10,12 +10,17 @@ use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
 use crate::features::skeleton::{point as p, Point2, Points, SEEN};
 
+use super::choose_hand_algorithm::{choose_hand, fill_between};
 use super::choose_reading_algorithm::choose_reading;
 use super::clean_track_algorithm::{clean_track, to_halpe};
-use super::read_hand_use_case::{read_hand, HandSeen};
+use super::read_hand_use_case::{read_hand, HandRead, HandSeen};
 
 /// A track shorter than this many pictures is left out: it is a passer-by or a mistake.
 const SHORTEST_TRACK: usize = 10;
+
+/// The shortest time between two pictures in which the hands are read, in milliseconds: every
+/// second picture of a video with 30 pictures a second.
+const HAND_STEP_MS: u64 = 50;
 
 /// What the keypoints are read with.
 #[derive(Debug, Clone)]
@@ -61,8 +66,8 @@ struct Seen {
 }
 
 /// Reads the people of every picture of `video` in several ways, follows each through the video,
-/// chooses the reading to take in each picture, reads their hands there when asked, and cleans
-/// each track.
+/// chooses the reading to take in each picture, reads their hands there in several ways when
+/// asked and chooses among those too, and cleans each track.
 ///
 /// # Returns
 ///
@@ -155,20 +160,33 @@ pub fn read_tracks(
         let points = choose_reading(&times_ms, &readings);
         let mut hands = vec![[None, None]; span];
         if let Some(model) = &settings.hands {
-            for (at, (hands, points)) in hands.iter_mut().zip(&points).enumerate() {
+            let mut read_ms: Vec<u64> = Vec::new();
+            let mut reads: [Vec<Vec<HandRead>>; 2] = [Vec::new(), Vec::new()];
+            for (at, (&time, points)) in times_ms.iter().zip(&points).enumerate() {
+                if read_ms.last().is_some_and(|last| time - last < HAND_STEP_MS) {
+                    continue;
+                }
+                read_ms.push(time);
                 if cancel.is_cancelled() {
                     return Err(Failure::named("CANCELLED", "cancelled"));
                 }
                 if at % 10 == 0 {
                     cancel.progress(&format!("hands: {at} of {span} pictures"));
                 }
-                let (rgb, size, factor) = picture_at(video, enhanced, first + at, times_ms[at])?;
-                for (hand, (wrist, elbow)) in hands.iter_mut().zip([
+                let (rgb, size, factor) = picture_at(video, enhanced, first + at, time)?;
+                for (reads, (wrist, elbow)) in reads.iter_mut().zip([
                     (p::LEFT_WRIST, p::LEFT_ELBOW),
                     (p::RIGHT_WRIST, p::RIGHT_ELBOW),
                 ]) {
                     let limb = [points[wrist], points[elbow]];
-                    *hand = hand_of(model, settings.device, rgb, size, limb, factor)?;
+                    reads.push(reads_of(model, settings.device, rgb, size, limb, factor)?);
+                }
+            }
+            for (side, reads) in reads.into_iter().enumerate() {
+                let chosen = choose_hand(&read_ms, reads, side == 1);
+                let filled = fill_between(&times_ms, &read_ms, &chosen);
+                for (hands, hand) in hands.iter_mut().zip(filled) {
+                    hands[side] = hand;
                 }
             }
         }
@@ -226,22 +244,25 @@ fn picture_at<'a>(
     Ok((rgb, (video.width, video.height), 1.0))
 }
 
-/// The hand at the end of `limb` (its wrist and its elbow, in the video's pixels), when both are
-/// seen, in the video's pixels. `factor` brings the picture's pixels to the video's.
-fn hand_of(
+/// The reads of the hand at the end of `limb` (its wrist and its elbow, in the video's pixels),
+/// when both are seen, in the video's pixels. `factor` brings the picture's pixels to the video's.
+fn reads_of(
     model: &std::path::Path,
     device: DeviceChoice,
     rgb: &[u8],
     size: (usize, usize),
     limb: [Point2; 2],
     factor: f64,
-) -> Result<Option<HandSeen>, Failure> {
+) -> Result<Vec<HandRead>, Failure> {
     if limb.iter().any(|point| point.score < SEEN) {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let [wrist, elbow] = limb.map(|point| (point.x / factor, point.y / factor));
-    let hand = read_hand(model, device, rgb, size, wrist, elbow)?;
-    Ok(hand.map(|hand| scale_hand(hand, factor)))
+    let mut reads = read_hand(model, device, rgb, size, wrist, elbow)?;
+    for read in &mut reads {
+        scale_hand(&mut read.hand, factor);
+    }
+    Ok(reads)
 }
 
 /// The keypoints as `(x, y, score)`.
@@ -268,11 +289,10 @@ fn scale_keypoint(keypoint: &mut Keypoint, factor: f64) {
     keypoint.y *= factor as f32;
 }
 
-/// The hand in the video's pixels (its shape in metres does not change).
-fn scale_hand(mut hand: HandSeen, factor: f64) -> HandSeen {
+/// Brings the hand to the video's pixels (its shape in metres does not change).
+fn scale_hand(hand: &mut HandSeen, factor: f64) {
     for point in &mut hand.picture {
         point.0 *= factor;
         point.1 *= factor;
     }
-    hand
 }

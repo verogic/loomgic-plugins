@@ -839,7 +839,13 @@ fn aims_of(
         let mut next = 22;
         for side in 0..2 {
             let hand = hands.and_then(|both| both[side].as_ref());
-            let thumb_side = hand.map(|h| h[5] - h[17]);
+            // The knuckles lie on a slant across the hand. A finger bends about the line at right
+            // angles to it: about the slant, a fist looks like a bend sideways, which the joints
+            // do not allow.
+            let thumb_side = hand.and_then(|h| {
+                let along = (h[9] - h[0]).normalized()?;
+                Some((h[5] - h[17]).without(along))
+            });
             for finger in 0..FINGERS.len() {
                 for segment in 1..=4 {
                     aims[next] = match (hand, segment) {
@@ -1264,6 +1270,55 @@ mod tests {
         };
         assert!(off(11, -0.11, 0.85) < 0.02, "{:?}", places[11]);
         assert!(off(13, -0.16, 0.96) < 0.03, "{:?}", places[13]);
+    }
+
+    #[test]
+    fn a_fist_closes_every_joint_of_the_fingers() {
+        // The left arm goes out to the side with the palm down; the knuckles lie on a slant, as
+        // in a real hand, and the fingers bend by 80°, 95° and 60°.
+        let h = 1.7;
+        let mut frame = [None; POINTS];
+        let put = |x: f64, y: f64, z: f64| Some(Vec3::new(x * h, -y * h, -z * h));
+        frame[p::MID_HIP] = put(0.0, 0.53, 0.0);
+        frame[p::LEFT_HIP] = put(0.085, 0.53, 0.0);
+        frame[p::RIGHT_HIP] = put(-0.085, 0.53, 0.0);
+        frame[p::NECK] = put(0.0, 0.818, 0.0);
+        frame[p::LEFT_SHOULDER] = put(0.13, 0.818, 0.0);
+        frame[p::RIGHT_SHOULDER] = put(-0.13, 0.818, 0.0);
+        frame[p::LEFT_ELBOW] = put(0.29, 0.818, 0.0);
+        frame[p::LEFT_WRIST] = put(0.43, 0.818, 0.0);
+        let mut hand = [Vec3::default(); 21];
+        for (finger, across) in [0.02, 0.0, -0.02, -0.04].into_iter().enumerate() {
+            let knuckle = 5 + finger * 4;
+            hand[knuckle] = Vec3::new(0.09 + across * 0.6, 0.0, -across);
+            let mut bent = 0.0_f64;
+            for (k, bend) in [80.0_f64, 95.0, 60.0].into_iter().enumerate() {
+                bent += bend.to_radians();
+                let bone = Vec3::new(bent.cos(), bent.sin(), 0.0) * 0.025;
+                hand[knuckle + k + 1] = hand[knuckle + k] + bone;
+            }
+        }
+        let lifted = Lifted {
+            points: vec![frame; 10],
+            scale: vec![200.0; 10],
+            off_balance: vec![0.0; 10],
+        };
+        let times: Vec<u64> = (0..10).map(|t| t * 33).collect();
+        let hands = vec![[Some(hand), None]; 10];
+        let motion = pose_motion(1, &times, &lifted, Some(&hands), h, None);
+        let turns = &motion.global[5];
+        for finger in 1..5 {
+            for (segment, bend) in [80.0, 95.0, 60.0].into_iter().enumerate() {
+                let at = 22 + finger * 4 + segment;
+                let above = motion.joints[at].parent.unwrap();
+                let (angle, _) = (turns[above].conjugate() * turns[at]).angle_axis();
+                assert!(
+                    (angle.to_degrees().abs() - bend).abs() < 10.0,
+                    "finger {finger}, joint {segment}: {}",
+                    angle.to_degrees()
+                );
+            }
+        }
     }
 
     #[test]
