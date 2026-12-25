@@ -472,13 +472,18 @@ fn smooth_seen(times_ms: &[u64], seen: &[Vec3]) -> Vec<Vec3> {
         .collect()
 }
 
+/// With a carried camera, a person is off the floor when they are higher than in the pictures this
+/// long before and after, in milliseconds: a jump is over sooner.
+const AROUND_MS: u64 = 1500;
+
 /// The path of the hips from where the camera sees them (`seen`, smoothed, in the camera frame):
 /// the places are turned into the world frame with the floor levelled by `tilt` and started at
 /// the origin over the floor.
 ///
 /// The height keeps the lowest foot point (`feet`, around the hips) on the floor, as long as the
 /// picture agrees: where the picture shows the hips more than 4 cm higher than that (against
-/// the middle of the video), the person is off the floor (a jump, a step up) and the height
+/// the middle of the video, or of the seconds around for a camera that is carried), the person is
+/// off the floor (a jump, a step up) and the height
 /// follows the picture, in full from 12 cm.
 ///
 /// Across the floor the path follows the picture only while a foot moves: with both ankles
@@ -508,13 +513,30 @@ fn seen_path(
                 .max_by(f64::total_cmp)
         })
         .collect();
-    let mut apart: Vec<f64> = world
+    let apart: Vec<Option<f64>> = world
         .iter()
         .zip(&standing)
-        .filter_map(|(hips, on_floor)| on_floor.map(|h| hips.y - h))
+        .map(|(hips, on_floor)| on_floor.map(|h| hips.y - h))
         .collect();
-    apart.sort_by(f64::total_cmp);
-    let floor = apart.get(apart.len() / 2).copied().unwrap_or(0.0);
+    // Where the picture puts the floor: the middle of the video, or, with a carried camera, of
+    // the seconds around, because its tilt is never known to the degree (6 cm at 3.5 m).
+    let middle = |from: usize, to: usize| {
+        let mut apart: Vec<f64> = apart[from..to].iter().flatten().copied().collect();
+        apart.sort_by(f64::total_cmp);
+        apart.get(apart.len() / 2).copied()
+    };
+    let whole = middle(0, apart.len()).unwrap_or(0.0);
+    let floors: Vec<f64> = times_ms
+        .iter()
+        .map(|&time| {
+            if shown.floor.is_none() {
+                return whole;
+            }
+            let from = times_ms.partition_point(|&other| other + AROUND_MS < time);
+            let to = times_ms.partition_point(|&other| other <= time + AROUND_MS);
+            middle(from, to).unwrap_or(whole)
+        })
+        .collect();
     // The speed of the quicker ankle across the picture, over a fifth of a second.
     let n = world.len();
     let speed: Vec<f64> = (0..n)
@@ -557,7 +579,7 @@ fn seen_path(
                 place.0 += walks * shown.0 + (1.0 - walks) * held.0;
                 place.1 += walks * shown.1 + (1.0 - walks) * held.1;
             }
-            let high = world[t].y - floor;
+            let high = world[t].y - floors[t];
             let height = match standing[t] {
                 Some(h) => h + ((high - h - 0.04) / 0.08).clamp(0.0, 1.0) * (high - h),
                 None => high,
@@ -583,6 +605,18 @@ fn around_hips(points: &[[Option<Vec3>; POINTS]]) -> Vec<[Option<Vec3>; POINTS]>
 fn turned_back(v: Vec3, turn: f64) -> Vec3 {
     let (sin, cos) = turn.sin_cos();
     Vec3::new(v.x * cos - v.z * sin, v.y, v.z * cos + v.x * sin)
+}
+
+/// A direction of the world of a [`Motion`] as the camera sees it: x to the right in the picture,
+/// y up, z towards the camera.
+///
+/// # Parameters
+///
+/// - `v`: the direction in the world.
+/// - `tilt`: [`Motion::tilt`].
+/// - `turn`: how far the camera had turned to its right in this picture, in radians.
+pub fn seen_from_camera(v: Vec3, tilt: f64, turn: f64) -> Vec3 {
+    levelled(turned_back(v, -turn), -tilt)
 }
 
 /// The points of [`around_hips`], smoothed over time.

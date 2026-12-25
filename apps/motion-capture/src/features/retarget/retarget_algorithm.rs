@@ -98,8 +98,11 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
     let mut to_ours = vec![None; joints.len()];
     for (j, joint) in joints.iter().enumerate() {
         let Some(node) = nodes_of[j] else { continue };
+        // The child that lies along the joint: of a hand the middle finger, not the thumb.
+        let along = |c: usize| motion.offset(c).normalized().map_or(-1.0, |v| v.dot(joint.primary));
         let child = (0..joints.len())
-            .find(|&c| joints[c].parent == Some(j) && nodes_of[c].is_some())
+            .filter(|&c| joints[c].parent == Some(j) && nodes_of[c].is_some())
+            .max_by(|&a, &b| along(a).total_cmp(&along(b)))
             .and_then(|c| nodes_of[c]);
         let bone = child
             .map(|c| aligned(rest[c].t - rest[node].t))
@@ -407,5 +410,38 @@ mod tests {
             (hips - Vec3::new(-0.5, 0.53 * 1.7, 0.0)).length() < 1e-6,
             "{hips:?}"
         );
+    }
+
+    #[test]
+    fn a_model_with_fingers_keeps_its_hands_straight_when_ours_are() {
+        let joints = skeleton(true);
+        let still = vec![vec![Quat::IDENTITY; joints.len()]];
+        let motion = Motion {
+            person: 1,
+            joints: joints.clone(),
+            height: 1.7,
+            times_ms: vec![0],
+            local: still.clone(),
+            global: still,
+            root: vec![Vec3::new(0.0, 0.53 * 1.7, 0.0)],
+            tilt: 0.0,
+        };
+        let done = retarget(&model_of(&joints), &motion, None).unwrap();
+        let glb = Glb::parse(&done.bytes).unwrap();
+        let animation = &glb.json["animations"][0];
+        let mut hands = 0;
+        for channel in animation["channels"].as_array().unwrap() {
+            let node = channel["target"]["node"].as_u64().unwrap() as usize;
+            let name = glb.json["nodes"][node]["name"].as_str().unwrap();
+            if !name.ends_with("Hand") {
+                continue;
+            }
+            hands += 1;
+            let sampler = &animation["samplers"][channel["sampler"].as_u64().unwrap() as usize];
+            let turn = glb.floats(sampler["output"].as_u64().unwrap() as usize).unwrap();
+            let degrees = 2.0 * f64::from(turn[3].abs().min(1.0)).acos().to_degrees();
+            assert!(degrees < 2.0, "{name} is turned by {degrees} degrees");
+        }
+        assert_eq!(hands, 2);
     }
 }
