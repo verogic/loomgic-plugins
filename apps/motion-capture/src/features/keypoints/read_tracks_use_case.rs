@@ -10,6 +10,7 @@ use loomgicplugins_frame_reader::VideoRegion;
 use loomgicplugins_onnx_device::{DeviceChoice, DeviceReport};
 use loomgicplugins_plugin_sdk::{Cancel, Failure};
 
+use crate::features::hand_state::open_or_closed;
 use crate::features::skeleton::{point as p, Point2, Points, SEEN};
 
 use super::choose_hand_algorithm::{choose_hand, fill_between};
@@ -55,6 +56,9 @@ pub struct TrackPoints {
     pub frames: Vec<Points>,
     /// The left and the right hand in each picture, when the hands are read.
     pub hands: Vec<[Option<HandSeen>; 2]>,
+    /// Whether the left and the right hand look open or closed, as all their reads in the picture
+    /// say together (see [`open_or_closed`]).
+    pub open: Vec<[Option<f64>; 2]>,
     /// The mean score of the body keypoints that the model saw, picture by picture (before
     /// cleaning), and the height of the person's box in pixels.
     pub sureness: Vec<(f64, f64)>,
@@ -189,6 +193,7 @@ pub fn read_tracks(
         }
         let points = choose_reading(&times_ms, &readings);
         let mut hands = vec![[None, None]; span];
+        let mut open = vec![[None; 2]; span];
         if let Some(model) = &settings.hands {
             let mut read_ms: Vec<u64> = Vec::new();
             let mut reads: [Vec<Vec<HandRead>>; 2] = [Vec::new(), Vec::new()];
@@ -204,12 +209,18 @@ pub fn read_tracks(
                     cancel.progress(&format!("hands: {at} of {span} pictures"));
                 }
                 let (rgb, size, factor) = picture_at(video, enhanced, first + at, time)?;
-                for (reads, (wrist, elbow)) in reads.iter_mut().zip([
+                for (side, (wrist, elbow)) in [
                     (p::LEFT_WRIST, p::LEFT_ELBOW),
                     (p::RIGHT_WRIST, p::RIGHT_ELBOW),
-                ]) {
+                ]
+                .into_iter()
+                .enumerate()
+                {
                     let limb = [points[wrist], points[elbow]];
-                    reads.push(reads_of(model, settings.device, rgb, size, limb, factor)?);
+                    let looks = reads_of(model, settings.device, rgb, size, limb, factor)?;
+                    open[at][side] =
+                        open_or_closed(looks.iter().map(|r| (r.hand.score, &r.hand.shape)));
+                    reads[side].push(looks);
                 }
             }
             for (side, reads) in reads.into_iter().enumerate() {
@@ -225,6 +236,7 @@ pub fn read_tracks(
             frames: clean_track(&times_ms, &points),
             times_ms,
             hands,
+            open,
             sureness,
         });
     }
