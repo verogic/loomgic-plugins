@@ -11,5 +11,6 @@ pub mod hand_state;
 pub mod keypoint_depth;
 pub mod keypoints;
 pub mod natural_motion;
+pub mod picture_check;
 pub mod retarget;
 pub mod skeleton;

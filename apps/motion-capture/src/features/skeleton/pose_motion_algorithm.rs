@@ -585,6 +585,18 @@ fn turned_back(v: Vec3, turn: f64) -> Vec3 {
     Vec3::new(v.x * cos - v.z * sin, v.y, v.z * cos + v.x * sin)
 }
 
+/// A direction of the world of a [`Motion`] as the camera sees it: x to the right in the picture,
+/// y up, z towards the camera.
+///
+/// # Parameters
+///
+/// - `v`: the direction in the world.
+/// - `tilt`: [`Motion::tilt`].
+/// - `turn`: how far the camera had turned to its right in this picture, in radians.
+pub fn seen_from_camera(v: Vec3, tilt: f64, turn: f64) -> Vec3 {
+    levelled(turned_back(v, -turn), -tilt)
+}
+
 /// The points of [`around_hips`], smoothed over time.
 fn smooth_world(
     times_ms: &[u64],
