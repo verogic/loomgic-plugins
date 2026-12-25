@@ -12,6 +12,7 @@ use crate::features::cameras::{see_in_3d, Clip};
 use crate::features::depth_map::{locate_depth_model, read_nearness, Nearness};
 use crate::features::detail::needs_detail;
 use crate::features::export::{to_bvh, to_glb};
+use crate::features::foot_contact::plant_feet;
 use crate::features::hand_contact::{join_depths, joined_hands};
 use crate::features::hand_state::hold_open_or_closed;
 use crate::features::keypoint_depth::{locate_keypoint_depth_model, read_keypoint_depths};
@@ -242,6 +243,9 @@ pub fn capture(params: &Value, cancel: &Cancel) -> Result<Value, Failure> {
         lifted = with_natural_depths(model, &motion, &lifted, &main.frames, &seen.turn)?;
         join_depths(&main.times_ms, &joined, &mut lifted);
         motion = pose(&lifted);
+    }
+    if seen.is_some() {
+        plant_feet(&mut motion);
     }
     let animation = write_file(
         &work_dir,

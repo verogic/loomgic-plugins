@@ -6,6 +6,7 @@ pub mod capture;
 pub mod depth_map;
 pub mod detail;
 pub mod export;
+pub mod foot_contact;
 pub mod hand_contact;
 pub mod hand_state;
 pub mod keypoint_depth;
