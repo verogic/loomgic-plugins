@@ -100,10 +100,10 @@
       "inputs": {
         "media": "@body('Open')",
         "detail": "@triggerBody().detail",
-        "model3d": "@triggerBody().model3d",
+        "model3d": "@triggerBody()?.model3d",
         "height": "@triggerBody().height",
         "quality": "@triggerBody().quality",
-        "boneMapping": "@triggerBody().boneMapping"
+        "boneMapping": "@triggerBody()?.boneMapping"
       }
     },
     "Clearer": {
@@ -147,10 +147,10 @@
             "enhanced": "@body('Upscale').video",
             "enhancedFromMs": "@body('First').needsDetail.fromMs",
             "detail": "@triggerBody().detail",
-            "model3d": "@triggerBody().model3d",
+            "model3d": "@triggerBody()?.model3d",
             "height": "@triggerBody().height",
             "quality": "@triggerBody().quality",
-            "boneMapping": "@triggerBody().boneMapping"
+            "boneMapping": "@triggerBody()?.boneMapping"
           }
         }
       },
@@ -170,7 +170,7 @@
     },
     "model": {
       "type": "object",
-      "value": "@if(body('First').needsDetail.any, body('Second').model, body('First').model)"
+      "value": "@if(body('First').needsDetail.any, body('Second')?.model, body('First')?.model)"
     },
     "enhanced": {
       "type": "boolean",
