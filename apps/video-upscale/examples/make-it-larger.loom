@@ -1,0 +1,17 @@
+{
+  "name": "make-it-larger",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Larger": {
+      "type": "video-upscale.upscale",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "general-x4v3", "scale": 4 }
+    }
+  },
+  "outputs": {
+    "video": { "value": "@body('Larger').video" },
+    "width": { "value": "@body('Larger').width" },
+    "height": { "value": "@body('Larger').height" }
+  }
+}

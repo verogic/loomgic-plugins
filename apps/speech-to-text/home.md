@@ -5,6 +5,6 @@ The sentences said in a video or a sound, with the time each one starts and ends
 ## Notes
 
 - Only one call is served at a time (`concurrency` 1): a model uses all the processor cores already.
-- The speech is recognised on the processor with 8-bit numbers (`int8`). A graphics card would be faster; it is not used yet.
+- The speech is recognised on the processor with 8-bit numbers (`int8`). An NVIDIA card is used when there is one.
 - To try it on a real recording, set `LOOMGICPLUGINS_SPEECH_SAMPLE` to a video or sound with English speech and run `smith test -p speech-to-text`: one test then runs a real model (it is skipped otherwise).
 - Names, numbers and punctuation are what the model writes; check anything that matters.

@@ -15,4 +15,4 @@ It is the broader kind of vision plugin: it has no fixed list of classes, so any
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: SigLIP is Apache-2.0 (Google; the conversion says the same); ONNX Runtime is MIT; the Hugging Face `tokenizers` crate is Apache-2.0; the Rust crates are listed in docs/licences.md. The model is **not packaged**: it is downloaded.
+The plugin is MIT. What it uses: SigLIP is Apache-2.0 (Google; the conversion says the same); ONNX Runtime is MIT; the Hugging Face `tokenizers` crate is Apache-2.0; the Rust crates are listed in docs/licences.md. The model is **not packaged**: it is downloaded.

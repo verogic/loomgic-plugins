@@ -6,17 +6,7 @@ Each voice gets an id (`voice-1`, `voice-2`...), a **pattern** (`voice.json`) an
 
 ## `find`
 
-| Input | |
-|---|---|
-| `media` | the video or sound: a stored file, a video as `media.open` gives it, or a path in text |
-| `voices` | patterns from earlier runs, up to 100: the folder of a voice (with its `voice.json`), the `voice.json` itself, or its content |
-| `maxSpeakers` | the most voices to report, 0 to 50; 0 lets the plugin decide (default 0) |
-| `minSimilarity` | how similar a voice must be to a pattern to take its name, 0.1 to 1 (default 0.5) |
-| `learn` | let a matched pattern learn from the new speech (default true) |
-| `learnSimilarity` | how similar a voice must be to its pattern for the pattern to learn; at least `minSimilarity` (default 0.65) |
-| `files` | write `voice.json` and a sample WAV for each voice (default true) |
-| `sampleMs` | the longest sample, 2000 to 30000 (default 8000) |
-| `device` | `cpu` (default), `auto` or `gpu` |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives `{ turns, voices, durationMs, device }`.
 
@@ -80,8 +70,101 @@ A **voice** is one for each voice heard, in the order they first speak:
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: pyannote segmentation-3.0 is MIT (the ONNX conversion says the same). The WeSpeaker ResNet34 model is **CC-BY-4.0**, by the WeSpeaker project (Wang et al., [arXiv:2210.17016](https://arxiv.org/abs/2210.17016)): any distribution must credit it. ONNX Runtime is MIT. The Rust crates are listed in [docs/licences.md](../../docs/licences.md). The models are **not packaged**: they are downloaded.
+The plugin is MIT, like this repository. What it uses: pyannote segmentation-3.0 is MIT (the ONNX conversion says the same). The WeSpeaker ResNet34 model is **CC-BY-4.0**, by the WeSpeaker project (Wang et al., [arXiv:2210.17016](https://arxiv.org/abs/2210.17016)): any distribution must credit it. ONNX Runtime is MIT. The Rust crates are listed in [docs/licences.md](../../docs/licences.md). The models are **not packaged**: they are downloaded.
 
-## Failures
+## Try it
 
-`400` a param is wrong, a pattern is not one (or comes from another model), or `media` is not sound loomgic decoded for the plugin. `404` a pattern file is not there. `422` a file cannot be read, a model cannot be loaded, or loomgic gave the plugin no folder for the voice files. `503` a model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.
+[`examples/who-speaks-when.loom`](examples/who-speaks-when.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run who-speaks-when.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "who-speaks-when",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Who": {
+      "type": "speakers.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "maxSpeakers": 0 }
+    }
+  },
+  "outputs": { "turns": {"value": "@body('Who').turns"}, "voices": {"value": "@body('Who').voices"} }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 800 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co |
+| Longest call | 60 minutes |
+
+### `speakers.find`
+
+Finds who speaks when in a video, with no language model. Each voice gets an id (voice-1, voice-2...), a pattern (voice.json) and a sample to listen to. Type a name in a pattern and give it back in voices the next time: the turns of that voice then carry the name, and the pattern learns from the new speech.
+
+loomgic decodes for it: `media`: sound at 16000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 16 kHz, one channel. |
+| `voices` | list, at most 100 |  | Voice patterns from earlier runs: the folder of a voice (with its voice.json), the voice.json itself, or its content. A voice that matches one takes its name. |
+| `maxSpeakers` | whole number, 0 to 50 | `0` | The most voices to report; 0 lets the plugin decide. |
+| `minSimilarity` | number, 0.1 to 1 | `0.5` | How similar a voice must be to a known pattern to take its name, from 0.1 to 1. |
+| `learn` | true or false | `true` | Let a known pattern learn from the new speech of its voice. The pattern you gave is not changed: the result has the learned copy. |
+| `learnSimilarity` | number, 0.1 to 1 | `0.65` | How similar a voice must be to its pattern for the pattern to learn from it; at least minSimilarity. Higher keeps a doubtful match from changing a pattern. |
+| `files` | true or false | `true` | Write voice.json and a sample WAV for each voice. |
+| `sampleMs` | whole number, 2000 to 30000 | `8000` | The longest sample of a voice. |
+| `device` | `auto`, `cpu`, `gpu` | `cpu` | Where the models run: cpu (the default), or gpu / auto, which use the graphics card (on Windows, any DirectX 12 card). A card that cannot be used falls back to the processor; the result says what ran. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `turns` | list of objects | When each voice speaks, in the order the turns start. Two voices can speak at once. |
+| `turns[].label` | text | The name of a known voice, or its id. |
+| `turns[].voice` | text | Voice id |
+| `turns[].startMs` | whole number | Start |
+| `turns[].endMs` | whole number | End |
+| `turns[].confidence` | number, 0 to 1 | How sure the speech model was, on average over the turn. |
+| `voices` | list of objects | One for each voice heard, in the order they first speak. |
+| `voices[].voice` | text | Voice id |
+| `voices[].name` | text, or null | The name of its pattern, or null for a voice nobody named yet. |
+| `voices[].known` | true or false | Whether it matched a pattern given in voices. |
+| `voices[].similarity` | number, or null | How similar it was to its pattern, or null. |
+| `voices[].learned` | true or false | Whether its pattern learned from this video. |
+| `voices[].seconds` | number | Seconds heard |
+| `voices[].pattern` | object | The content of its voice.json: kind, format, model, id, name, seconds, print. |
+| `voices[].patternFile` | object | voice.json as a stored file. Left out when files is false. |
+| `voices[].sample` | object | A WAV of the voice to listen to. Left out when files is false. |
+| `durationMs` | whole number | Length |
+| `device` | object, or null | What the voice print model really ran on: device, name (the graphics card, if one was used) and fallback (why not). Null when there was no sound. |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, a voice pattern is not one (or comes from another model), or media is missing or not sound loomgic decoded for the plugin. |
+| `404` | A voice pattern file is not there. |
+| `422` | A file cannot be read, the model cannot be loaded, or there is no folder for the voice files. |
+| `503` | A model could not be downloaded (they are fetched once, on first use). Trying again may work. |
+| `CANCELLED` | The call was cancelled. |
+
+<!-- reference:end -->

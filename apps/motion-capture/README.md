@@ -67,3 +67,153 @@ With one camera, the finished figure is turned back into the view of the camera,
 | The depth model for keypoints (3.6 MB, made for this plugin, downloaded once), and the natural-motion model (3.6 MB, the same) | MIT. Both are trained only on the CMU Graphics Lab Motion Capture Database, as converted to BVH by B. Hahne (cgspeed): free for research and commercial use. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. |
 
 The 133-point whole-body models (RTMW, DWPose) are not used: COCO-WholeBody, which they are trained on, is for non-commercial use only. See [docs/licences.md](../../docs/licences.md).
+
+## Try it
+
+[`examples/capture-a-person.loom`](examples/capture-a-person.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run capture-a-person.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "capture-a-person",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Capture": {
+      "type": "motion-capture.capture",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "detail": "body-feet", "height": 1.7 }
+    }
+  },
+  "outputs": {
+    "animation": { "value": "@body('Capture').animation" },
+    "bvh": { "value": "@body('Capture').bvh" },
+    "pictureCheck": { "value": "@body('Capture').pictureCheck" }
+  }
+}
+```
+
+<!-- example:end -->
+
+Run on a ten-second video of a computer-made figure that does jumping jacks (motion data from the CMU Graphics Lab, mocap.cs.cmu.edu). `agrees` says that 99.6% of the limbs it could check lie where the picture shows them:
+
+```json
+{
+  "animation": { "blob": "sha256:ea2cae…", "mime": "model/gltf-binary", "path": "blobs/ea2cae….glb", "bytes": 121176 },
+  "bvh": { "blob": "sha256:6020e2…", "mime": "text/plain", "path": "blobs/6020e2….bvh", "bytes": 162879 },
+  "pictureCheck": {
+    "agrees": 0.996,
+    "moments": [
+      { "degrees": 38.0, "fromMs": 6200, "limb": "RightArm", "toMs": 6267 },
+      { "degrees": 34.0, "fromMs": 8467, "limb": "LeftArm", "toMs": 8533 }
+    ]
+  }
+}
+```
+
+(Long lists are cut to two items here.)
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.2.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 2000 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co, cdn-lfs.hf.co, download.openmmlab.com |
+| Longest call | 120 minutes |
+
+### `motion-capture.capture`
+
+Reads the main person in a video (the one seen longest) and gives their motion as a 3D animation. It finds the keypoints of the body in every picture (the feet with body-feet, the fingers with whole-body), fills short gaps and smooths them, lifts them into 3D from the lengths of the bones (a person of the given height, seen by one camera) or, with camera2 to camera4, places each keypoint where two cameras or more see it (the clips are lined up in time from the motion and the cameras placed from the person alone, with no chart to film), turns them into the rotations of a Mixamo-style skeleton, and keeps a planted foot still on the floor. It gives a GLB on a simple body, a BVH, and with model3d your own model animated. needsDetail says where the person was hard to read, so a flow can make that stretch clearer and run it again with enhanced. Limits: with one camera, a camera that turns or is carried is taken out (its walk is read from the floor it shows), a zoom is not (the body is right, the path over the floor is not); a joint hidden for long is held; depth can flip for a bone that points at the camera, unless another camera sees it; the cameras must stay still.
+
+loomgic decodes for it: `media`: colour pictures, 480 pixels wide, one every 33 ms; `enhanced`: colour pictures, 960 pixels wide, one every 33 ms; `camera2`: colour pictures, 480 pixels wide, one every 33 ms; `camera3`: colour pictures, 480 pixels wide, one every 33 ms; `camera4`: colour pictures, 480 pixels wide, one every 33 ms.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video of the person: a video as media.open gives it, or a stored file. loomgic decodes up to thirty colour pictures a second of it (every picture of an ordinary video), 480 pixels wide, so that a fast move is not missed between two pictures. |
+| `camera2` | file or path, or null |  | Optional: a video of the same moments from another still camera (camera 2). Each keypoint that two cameras or more see is placed where they agree, so the depth is measured, not guessed. The clips may start at different times: they are lined up from the motion (or give offsetsMs). Stand the cameras well apart (60 to 90 degrees around the person is best), each seeing the whole body. |
+| `camera3` | file or path, or null |  | Optional: a video of the same moments from another still camera (camera 3). Each keypoint that two cameras or more see is placed where they agree, so the depth is measured, not guessed. The clips may start at different times: they are lined up from the motion (or give offsetsMs). Stand the cameras well apart (60 to 90 degrees around the person is best), each seeing the whole body. |
+| `camera4` | file or path, or null |  | Optional: a video of the same moments from another still camera (camera 4). Each keypoint that two cameras or more see is placed where they agree, so the depth is measured, not guessed. The clips may start at different times: they are lined up from the motion (or give offsetsMs). Stand the cameras well apart (60 to 90 degrees around the person is best), each seeing the whole body. |
+| `detail` | `body`, `body-feet`, `whole-body` | `body-feet` | body: 17 keypoints (head, arms, legs); the feet stay flat. body-feet: 26 keypoints with the heels and the toes, so the feet turn. whole-body: the body, the feet and 21 points of each hand, so the fingers move (slower; the hands need the person close to the camera or a clearer copy). |
+| `model3d` | object, or null |  | A rigged model as a .glb file (glTF 2.0 with everything inside). Its bones are found by their Mixamo names (any prefix), by a VRM humanoid, or by boneMapping. It may stand in a T-pose or an A-pose and face any way. Leave it out for a simple body. |
+| `height` | number, 0.5 to 2.5 | `1.7` | In metres. The bones are sized from it, and the depth of each joint is worked out from their lengths, so a closer guess gives a better animation. |
+| `cameraHeight` | number, 0.3 to 3 | `1.45` | In metres over the floor. Used only when one camera is carried while it films: its walk is read from the floor it shows, and this height sets how far a floor pixel is. The default is a phone held at the chest. |
+| `depthMap` | true or false | `true` | Read a depth map of every second picture (Depth Anything V2 Small, about 100 MB to download) to tell which way each bone points: towards the camera or away. Slower, and more exact where the body alone cannot say. |
+| `quality` | `small`, `medium` | `medium` | medium: the most exact keypoints (about 145 MB to download). small: about three times faster and a little less exact (about 40 MB). |
+| `enhanced` | file or path, or null |  | A clearer copy of one stretch of the video (from video-upscale, for example), read in place of the video there. The flow 'capture motion, clearer where needed' fills it from needsDetail. |
+| `enhancedFromMs` | whole number, 0 to 86400000 | `0` | Where the clearer copy starts in the video, in milliseconds. |
+| `offsetsMs` | list, at most 3, or null |  | Optional, for cameras 2, 3 and 4 in order: the time in that camera's video of the moment at 0 ms in the first video, in milliseconds (negative when that camera started later). A null or a missing entry is found from the motion. |
+| `boneMapping` | object, or null |  | Our joint names to the model's node names, when the names do not say: {"Hips": "pelvis", "LeftArm": "upperarm_l"}. Our names are the Mixamo ones (Hips, Spine, Chest, Neck, Head, LeftShoulder, LeftArm, LeftForeArm, LeftHand, LeftUpLeg, LeftLeg, LeftFoot, LeftToeBase, LeftHandIndex1 and so on). |
+| `minPersonScore` | number, 0.05 to 1 | `0.5` | A person counts when the detector is at least this sure of them. |
+| `maxPeople` | whole number, 1 to 30 | `4` | No more people than this are read in a picture, the surest first. Only the person seen longest is animated. |
+| `device` | `auto`, `cpu`, `gpu` | `auto` | Where the networks run: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `animation` | stored file | The motion on a simple body of boxes, as a GLB with one animation: opens in any glTF viewer or 3D tool. |
+| `bvh` | stored file | The same motion as a BVH file (centimetres, Y up), for Blender, MotionBuilder and other animation tools. |
+| `model` | stored file | The given model with the motion as its animation (its own animations replaced). Only when model3d was given. |
+| `person` | whole number | The number of the person animated, for this run only (never an identity). |
+| `people` | whole number | People followed |
+| `pictures` | whole number | How many pictures the animation has. |
+| `fromMs` | whole number | From |
+| `toMs` | whole number | To |
+| `pictureCheck` | object | With one camera: how well the arms and legs of the finished figure point as the picture shows them. agrees is the share that does (0 to 1); moments [{limb, fromMs, toMs, degrees}] are the stretches where one does not, to look at first. |
+| `pictureCheck.agrees` | number | Share that agrees |
+| `pictureCheck.moments` | list of objects | Moments to look at |
+| `needsDetail` | object | Where the person was small, unsure or (whole-body) a hand was missed: any, ranges [{fromMs, toMs}], and the span fromMs to toMs that holds them all. Give that stretch, made clearer, back as enhanced. |
+| `needsDetail.any` | true or false | Any |
+| `needsDetail.ranges` | list of objects | Stretches |
+| `needsDetail.fromMs` | whole number, or null | From |
+| `needsDetail.toMs` | whole number, or null | To |
+| `matched` | `names`, `vrm`, `mapping` | Bones matched by |
+| `driven` | list of texts | Joints that move the model |
+| `missing` | list of texts | Joints the model lacks |
+| `detail` | text | Detail |
+| `depthMap` | true or false | Depth map read |
+| `poseModel` | text | Pose networks used |
+| `device` | object, or null | What the networks really ran on: device (cpu or directml:N), name (the graphics card, if one was used) and fallback (why the card was not used, if it was asked for or could have been). Null when nobody was found. |
+| `placedFromViews` | number | With other cameras: the share of the keypoints the first camera saw that two cameras or more placed (the rest are lifted from the first camera). |
+| `cameras` | list of objects | With other cameras: each camera as it was found, the first one first. |
+| `cameras[].offsetMs` | number | The time in this camera's video of the moment at 0 ms in the first video, in milliseconds. |
+| `cameras[].agreement` | number, or null | How well this camera and the first one place the person at that offset: 1 when they agree perfectly, 0 at a miss of 8 cm; null when the offset was given. |
+| `cameras[].seen` | number | The share of the first video's pictures this camera saw the person in. |
+| `cameras[].focalPixels` | number | The focal length found, in pixels of the decoded picture. |
+| `cameras[].position` | list | Where the camera stands in metres, in the frame of the first camera (x to the right, y down, z away from it). |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, the media is not a video loomgic decoded for this plugin, or the model file cannot be read. |
+| `422` | Nobody was followed through the video, a network could not be read, the model cannot be animated (not a .glb with everything inside, or no hips found), or another camera could not be lined up in time or placed (too little shared view of the person). |
+| `503` | A model could not be downloaded (no network the first time). |
+
+### Every joint
+
+The names `boneMapping` takes, and the ones `driven` and `missing` give.
+
+| Part | Joints |
+|---|---|
+| Middle | `Hips`, `Spine`, `Chest`, `Neck`, `Head` |
+| Left arm | `LeftShoulder`, `LeftArm`, `LeftForeArm`, `LeftHand` |
+| Right arm | `RightShoulder`, `RightArm`, `RightForeArm`, `RightHand` |
+| Left leg | `LeftUpLeg`, `LeftLeg`, `LeftFoot`, `LeftToeBase` |
+| Right leg | `RightUpLeg`, `RightLeg`, `RightFoot`, `RightToeBase` |
+| Fingers (`whole-body` only) | `LeftHandThumb1` to `4`, `LeftHandIndex1` to `4`, `LeftHandMiddle1` to `4`, `LeftHandRing1` to `4`, `LeftHandPinky1` to `4`, and the same with `RightHand` |
+
+<!-- reference:end -->

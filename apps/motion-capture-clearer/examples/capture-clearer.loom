@@ -1,0 +1,16 @@
+{
+  "name": "capture-clearer",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Capture": {
+      "type": "motion-capture-clearer.capture",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@triggerBody().path", "detail": "body-feet", "height": 1.7, "scale": 4 }
+    }
+  },
+  "outputs": {
+    "animation": { "value": "@body('Capture').animation" },
+    "enhanced": { "value": "@body('Capture').enhanced" }
+  }
+}

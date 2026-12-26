@@ -6,18 +6,7 @@ It sees **bodies, never faces or names**, and it says **what moved, never what i
 
 ## `find`
 
-| Input | |
-|---|---|
-| `media` | the video: a video as `media.open` gives it. loomgic decodes five colour pictures a second of it, 480 pixels wide |
-| `model` | how the bodies are read: `rtmpose-small` (default), `rtmpose-medium` or `movenet`; see [Choosing a model](#choosing-a-model) |
-| `picturesPerSecond` | how many of the five pictures a second are looked at: `5` (default), `2.5` or `1`. More than 5 is not offered, because the number of pictures is set in the manifest, by what loomgic decodes for this plugin |
-| `armSpeed`, `legSpeed` | how fast a wrist or an ankle must move to count, in torso lengths a second compared with the body (defaults 4 and 5) |
-| `minConfidence` | movements rated below this are left out (default 0.3) |
-| `gapMs` | movements of the same kind by the same person no further apart than this are one (default 1000) |
-| `minSamples` | a movement seen in fewer pictures than this is left out (default 1; raise it to ignore one-picture blips) |
-| `minPersonScore` | how sure the model must be that it is a person (default 0.5; MoveNet is held to at most 0.25, because it rates people lower) |
-| `maxPeople` | no more people than this are followed in a picture, the surest first (default 8) |
-| `device` | `auto` (default: what loomgic grants), `cpu`, `gpu` or `gpu:N` |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives:
 
@@ -89,14 +78,116 @@ The graphics card gives the medium model about twice the speed and the small one
 
 Each file is checked against a sum before it is used. Ultralytics YOLO pose (AGPL-3.0) and OpenPose (a licence for non-commercial use) are not used. MediaPipe BlazePose was not added. ONNX Runtime has no binary for Intel Macs, so the plugin runs on Windows, on Linux (x86-64 and arm64) and on Macs with Apple silicon.
 
-## Failures
-
-| Code | When |
-|---|---|
-| 400 | a param is wrong, or the media is not a video loomgic decoded for this plugin |
-| 422 | a network could not be read, or a model file could not be unpacked |
-| 503 | a model could not be downloaded (no network the first time) |
-
 ## Install
 
 Nothing to install. The first call downloads the model it needs into `~/.loomgic/models/movement` (or the folder `LOOMGIC_MODELS` names), checks its sum and unpacks it.
+
+## Try it
+
+[`examples/find-movements.loom`](examples/find-movements.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run find-movements.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "find-movements",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Move": {
+      "type": "movement.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "rtmpose-small" }
+    }
+  },
+  "outputs": { "movements": {"value": "@body('Move').movements"} }
+}
+```
+
+<!-- example:end -->
+
+Run on a ten-second video of a computer-made figure that does jumping jacks:
+
+```json
+{
+  "movements": [
+    {
+      "confidence": 0.588,
+      "detail": "left wrist 6.7 torso lengths a second",
+      "endMs": 8800,
+      "label": "fast arm movement",
+      "person": 1,
+      "startMs": 0
+    }
+  ]
+}
+```
+
+(Long lists are cut to two items here.)
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 1500 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co, cdn-lfs.hf.co, download.openmmlab.com |
+| Longest call | 60 minutes |
+
+### `movement.find`
+
+Lists the movements of the people in a video: when each starts and ends, what was seen, how sure the measurement is, and which person (a number for this run, never an identity). loomgic gives it five pictures a second. It finds the keypoints of each body (shoulders, elbows, wrists, hips, knees, ankles), follows each person from picture to picture, and measures how fast the hands and feet move compared with the body, in torso lengths a second. It says what moved, never what it means: a fast arm is not an attack, a person on the ground is not hurt. The limits are guesses that were checked on made-up movements only, not on real footage: raise or lower them (armSpeed, legSpeed) after trying it on your own videos.
+
+loomgic decodes for it: `media`: colour pictures, 480 pixels wide, one every 200 ms.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video: a video as media.open gives it, or a stored file. loomgic decodes five colour pictures a second of it. |
+| `model` | `rtmpose-small`, `rtmpose-medium`, `movenet` | `rtmpose-small` | rtmpose-small: a detector finds the people, then a pose network reads each one (about 39 MB to download): the best balance, and it copes with people far away, small or partly hidden. rtmpose-medium: the same with larger networks (about 145 MB): the most exact keypoints and the slowest. movenet: one small network reads the whole picture and finds up to six people (about 19 MB): the fastest, but it misses people who are small in the picture or overlap, which are the cases that matter most here. |
+| `picturesPerSecond` | `1`, `2.5`, `5` | `5` | How many of the five pictures a second loomgic decodes are looked at. 5 catches a strike or a fall that lasts a quarter of a second; 2.5 is twice as fast and misses the quickest; 1 only finds slow things and states. More than 5 is not offered: the number of pictures is set by what loomgic decodes for this plugin. |
+| `armSpeed` | number, 0.5 to 50 | `4` | A wrist is fast above this many torso lengths a second, compared with the body. Lower finds more, and more false ones. |
+| `legSpeed` | number, 0.5 to 50 | `5` | An ankle is fast above this many torso lengths a second, compared with the body. |
+| `minConfidence` | number, 0 to 1 | `0.3` | Movements rated below this are left out. |
+| `gapMs` | whole number, 0 to 60000 | `1000` | Movements of the same kind by the same person that are no further apart than this are one movement. |
+| `minSamples` | whole number, 1 to 100 | `1` | A movement seen in fewer pictures than this is left out. Raise it to ignore one-picture blips caused by a wrong keypoint. |
+| `minPersonScore` | number, 0.05 to 1 | `0.5` | A person counts when the model is at least this sure of them. |
+| `maxPeople` | whole number, 1 to 30 | `8` | No more people than this are followed in a picture, the surest first. |
+| `device` | `auto`, `cpu`, `gpu` | `auto` | Where the networks run: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor), cpu always uses the processor, gpu uses the best card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran. Not measured on a card. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `movements` | list of objects | In the order they start. |
+| `movements[].startMs` | whole number | When it starts, in the time of the video. |
+| `movements[].endMs` | whole number | When it ends. |
+| `movements[].label` | `fast arm movement`, `fast leg movement`, `striking motion towards another person`, `falling`, `person on the ground`, `two people close with fast movement` | What was seen, written as what moved and never as what it means. |
+| `movements[].confidence` | number, 0 to 1 | From 0 to 1: half the score of the keypoints plus up to another half for how far past its limit the movement went, all times the score of the keypoints. It is a rating of the measurement, not a chance that something happened. |
+| `movements[].person` | whole number, 1 or more | A number for this run only: the same person keeps the number while they are followed. It is never an identity. |
+| `movements[].detail` | text | What was measured, for example: right wrist 5.1 torso lengths a second. |
+| `people` | whole number | How many people were followed for more than one picture. |
+| `samples` | whole number | Pictures looked at |
+| `durationMs` | whole number | How much of the video was looked at, in milliseconds. |
+| `model` | text | Model |
+| `device` | object, or null | What the networks really ran on: device (cpu or directml:N), name (the graphics card, if one was used) and fallback (why the card was not used, if it was asked for or could have been). Null when nobody was found. |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, or the media is not a video loomgic decoded for this plugin. |
+| `422` | A network could not be read, or a model file could not be unpacked. |
+| `503` | A model could not be downloaded (no network the first time). |
+
+<!-- reference:end -->

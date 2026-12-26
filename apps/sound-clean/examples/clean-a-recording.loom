@@ -1,0 +1,22 @@
+{
+  "name": "clean-a-recording",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Clean": {
+      "type": "sound-clean.reduceNoise",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "audio": "@body('Open')", "strength": 0.7, "floorDb": -24 }
+    },
+    "After": {
+      "type": "sound-graph.waveform",
+      "runAfter": { "Clean": ["Succeeded"] },
+      "inputs": { "audio": "@body('Clean').audio", "title": "After" }
+    }
+  },
+  "outputs": {
+    "cleaned": { "value": "@body('Clean').audio" },
+    "reducedDb": { "value": "@body('Clean').reducedDb" },
+    "picture": { "value": "@body('After').svg" }
+  }
+}

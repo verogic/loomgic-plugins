@@ -1,0 +1,17 @@
+{
+  "name": "hear-sounds",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Hear": {
+      "type": "sound-events.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": {
+        "media": "@body('Open')",
+        "labels": ["Speech", "Music", "Typing", "Clicking"],
+        "minConfidence": 0.4
+      }
+    }
+  },
+  "outputs": { "events": {"value": "@body('Hear').events"} }
+}

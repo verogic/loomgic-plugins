@@ -1,0 +1,17 @@
+{
+  "name": "capture-a-person",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Capture": {
+      "type": "motion-capture.capture",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "detail": "body-feet", "height": 1.7 }
+    }
+  },
+  "outputs": {
+    "animation": { "value": "@body('Capture').animation" },
+    "bvh": { "value": "@body('Capture').bvh" },
+    "pictureCheck": { "value": "@body('Capture').pictureCheck" }
+  }
+}

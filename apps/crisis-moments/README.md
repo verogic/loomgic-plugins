@@ -91,3 +91,133 @@ It reads the words people said and the sounds heard, but only as lists that earl
 - **Movement.** A separate plugin that tracks body movements (a blow, a fall) and gives a list this plugin would count as one more kind of evidence next to words and sounds: loomgic-plugins issue 53.
 - An optional emotion input (a model whose licence must be checked first) and an optional language-model check of the middle-confidence moments only. See loomgic-plugins issue 10.
 - Lists in more languages, and a check of all the lists by native speakers.
+
+## Try it
+
+[`examples/moments-to-review.loom`](examples/moments-to-review.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run moments-to-review.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugins are not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "moments-to-review",
+  "triggers": {
+    "t": { "type": "Videos", "inputs": { "start": [{ "path": "video.mp4" }] } }
+  },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": { "path": "@triggerBody().path" } },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "tiny" }
+    },
+    "Sounds": {
+      "type": "sound-events.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')" }
+    },
+    "Loudness": {
+      "type": "sound-volume.map",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "audio": "@body('Open')" }
+    },
+    "Moments": {
+      "type": "crisis-moments.find",
+      "runAfter": {
+        "Speech": ["Succeeded"],
+        "Sounds": ["Succeeded"],
+        "Loudness": ["Succeeded"]
+      },
+      "inputs": {
+        "text": "@body('Speech').sentences",
+        "labels": "@body('Sounds').events",
+        "volume": "@body('Loudness').windows",
+        "languages": ["en"]
+      }
+    }
+  },
+  "outputs": {
+    "moments": { "value": "@body('Moments').moments" }
+  }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64, macos-x86_64 |
+| Network | none of its own |
+| Longest call | 1 minutes |
+
+### `crisis-moments.find`
+
+Joins what was said, the sounds heard and how loud it was into moments that may need a look: screaming, shouting, crying, fast breathing, hitting sounds, words of distress (including words about harming oneself) and aggressive words. Give at least one of the three lists. A moment with more than one kind of evidence is more sure. Loudness only supports the others: a loud sound alone is not a moment. The labels describe what was heard; they never say that a crisis, a panic attack or an attack happened. Not a safety system: use it to find moments to review, not to decide anything about a person.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `text` | list of objects |  | What was said, with times (for example the sentences of speech-to-text). |
+| `text[].startMs` | whole number | **required** |  |
+| `text[].endMs` | whole number | **required** |  |
+| `text[].text` | text | **required** |  |
+| `labels` | list of objects |  | Sounds or things found, with times (for example the events of sound-events). |
+| `labels[].startMs` | whole number | **required** |  |
+| `labels[].endMs` | whole number | **required** |  |
+| `labels[].label` | text | **required** |  |
+| `labels[].confidence` | number |  |  |
+| `volume` | list of objects |  | The level over time in dB (for example the windows of sound-volume). It only supports the other two lists. |
+| `volume[].startMs` | whole number | **required** |  |
+| `volume[].endMs` | whole number | **required** |  |
+| `volume[].value` | number | **required** |  |
+| `languages` | list of `en`, `pt`, `es`, `fr`, `de` | `["en"]` | The built-in lists of words to use: en English, pt Portuguese, es Spanish, fr French, de German. Give every language the video has: a language that is not listed finds nothing. The lists are written by a language model and not checked by a native speaker. A list you give yourself (distressWords, selfHarmWords, aggressionWords) replaces the built-in lists of its kind. |
+| `distressWords` | list of texts |  | Words or phrases of a person in distress (a cry for help, not being able to breathe, fear, "stop"), as whole words. Replaces the built-in lists of this kind, whatever languages is. |
+| `selfHarmWords` | list of texts |  | Words or phrases about ending one's own life or hurting oneself. One of them is enough to make a moment. Replaces the built-in lists of this kind. |
+| `aggressionWords` | list of texts |  | Threats and insults, as whole words. Replaces the built-in lists of this kind. |
+| `soundNames` | list of texts |  | Parts of sound names that flag a found sound. Replaces the built-in list (scream, shout, yell, cry, sob, whimper, wail, gasp, pant, slap, thump, grunt...). |
+| `wordsWindowMs` | whole number, 1000 to 600000 | `10000` | Words of one kind said within this many milliseconds of the first one count together, even in different sentences, so "Help! I can't breathe! I'm going to die!" counts as three words. |
+| `loudnessJumpDb` | number, 1 to 60 | `15` | How many dB above the usual level a window must be to count as support for a sound or words. Loudness alone never makes a moment. |
+| `mergeGapMs` | whole number | `2000` | Hints this close in time make one moment. |
+| `minMs` | whole number | `0` | Shorter moments are dropped. |
+| `threshold` | number, 0 to 1 | `0.5` | Moments less sure than this are dropped. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `count` | whole number | Number of moments |
+| `moments` | list of objects | Moments to review |
+| `moments[].startMs` | whole number | Start of the moment |
+| `moments[].endMs` | whole number | End of the moment |
+| `moments[].label` | text | Why it was flagged |
+| `moments[].confidence` | number, 0 to 1 | How sure |
+| `moments[].sources` | list of `text`, `labels`, `volume` | Inputs that agree |
+| `moments[].evidence` | list of objects | Evidence |
+| `moments[].evidence[].source` | text |  |
+| `moments[].evidence[].detail` | text |  |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | No list was given, or a list or a setting is wrong (a language with no list, a word that is not text). |
+
+### Every label and the sounds behind it
+
+`label` is one of `screaming`, `shouting`, `crying`, `fast breathing`, `hitting sounds`, `groaning`, `sound of distress`, `words of distress`, `aggressive words`.
+
+`soundNames` is this list when you give none: `scream`, `shout`, `yell`, `bellow`, `cry`, `sob`, `whimper`, `wail`, `moan`, `gasp`, `pant`, `wheeze`, `slap`, `smack`, `thump`, `thud`, `whack`, `thwack`, `slam`, `grunt`, `groan`.
+
+<!-- reference:end -->

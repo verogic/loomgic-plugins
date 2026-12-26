@@ -107,6 +107,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       # smith:slot after-verify
+      - name: Plugin READMEs agree with their manifests
+        shell: bash
+        run: python tools/plugin-docs/plugin_docs.py --check
       # smith:slot-end after-verify
       - name: Release preview
         if: github.event_name == 'pull_request'

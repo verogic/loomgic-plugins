@@ -1,0 +1,13 @@
+{
+  "name": "read-expressions",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Faces": {
+      "type": "face-emotion.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "minFaceScore": 0.7 }
+    }
+  },
+  "outputs": { "expressions": {"value": "@body('Faces').expressions"}, "faces": {"value": "@body('Faces').faces"} }
+}

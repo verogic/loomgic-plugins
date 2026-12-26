@@ -4,19 +4,7 @@ Writes down **what is said** in a video or a sound, with the time each sentence 
 
 ## `transcribe`
 
-| Input | Read |
-|---|---|
-| `media` | the video or the sound (loomgic decodes it at 16 kHz for the plugin) |
-| `model` | `tiny`, `base`, `small`, `medium` (each also as `.en`, English only), `large-v3` or `large-v3-turbo` (default `base`). Downloaded once, on first use |
-| `language` | the language spoken, as a code (`pt`, `en`...); found out from the sound when it is left out |
-| `words` | give each sentence its words, with their times and confidence (default false) |
-| `skipSilence` | leave out every stretch the model thinks is most likely silence, even when it is sure of its words (default false) |
-| `vad` | find where someone speaks first (Silero, a 0.9 MB model downloaded once) and give Whisper only the speech (default true) |
-| `vadThreshold` | how sure the detection must be that a moment is speech, 0.05 to 0.95 (default 0.5) |
-| `noSpeechThreshold`, `logprobThreshold` | a sentence the model thinks is silence more often than the first (default 0.6) and whose words have a mean log probability under the second (default -1) is left out |
-| `beamSize` | how many alternatives are weighed, 1 to 10 (default 5) |
-| `prompt` | names or words to expect, such as ones the model gets wrong ("daygic, Ana Souza"), given to Whisper as its initial prompt (at most 600 characters; none by default) |
-| `device` | `auto` (what loomgic grants, else the first card), `cpu` or `gpu` |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives `{ language, durationMs, model, text, sentences, device }`. A sentence is `{ startMs, endMs, text, confidence }`, with `words` when asked. Its end is always after its start, so the sentences can go straight to [voice-tone](../voice-tone). `device` says what ran: `cpu` or `vulkan:N`, and in `fallback` why a card asked for was not used.
 
@@ -69,6 +57,116 @@ On Windows, the folders whisper.cpp makes inside `dist/cargo` pass the 260-chara
 - **The card's name** is not given yet (`device.name` is null). whisper.cpp writes it in its log.
 - **Tested** only on Windows, with an AMD card. Not tried on Linux, on NVIDIA or Intel cards, or on macOS.
 
-## Failures
+## Try it
 
-`400` a param is wrong, or media is not sound decoded at 16 kHz. `422` the model cannot be downloaded or kept. `500` whisper.cpp could not load the model or failed. `CANCELLED` the call was cancelled. [plugin.json](plugin.json) lists the schemas.
+[`examples/write-the-speech.loom`](examples/write-the-speech.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run write-the-speech.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "write-the-speech",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Speech": {
+      "type": "whisper.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": {
+        "media": "@body('Open')",
+        "model": "large-v3-turbo",
+        "language": "en",
+        "prompt": "verogic, pargic, loomgic"
+      }
+    }
+  },
+  "outputs": { "sentences": {"value": "@body('Speech').sentences"}, "text": {"value": "@body('Speech').text"} }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.2.0 |
+| Runs on | windows-x86_64, linux-x86_64 |
+| Memory | about 1500 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co |
+| Longest call | 60 minutes |
+
+### `whisper.transcribe`
+
+Writes down the sentences said in a video or a sound, with the time each starts and ends. The core may run it a window of the media at a time and join the result: the sentences are joined, text is put together from them and durationMs is the whole media's; language and model are the first window's.
+
+loomgic decodes for it: `media`: sound at 16000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video or sound: an object with an absolute file path (a stored file, or a video as media.open gives it) or a path in text. |
+| `model` | `tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v3`, `large-v3-turbo` | `base` | The speech model: tiny, base, small, medium, large-v3 or large-v3-turbo, with .en for English only on the first four. Downloaded once, on first use. |
+| `language` | one of 100 names |  | The language as a code such as en or pt (default: found out from the first seconds). |
+| `skipSilence` | true or false | `false` | Leave out every stretch the model thinks is most likely silence, even when it is sure of its words. It can drop quiet speech. Without it, a stretch is still left out when the model thinks it is silence and is unsure of its words (see noSpeechThreshold). |
+| `vad` | true or false | `true` | Find where someone speaks first (Silero voice activity detection, a 0.9 MB model downloaded once) and give Whisper only the speech, so it does not write words in silence or noise. |
+| `vadThreshold` | number, 0.05 to 0.95 | `0.5` | How sure the voice activity detection must be that a moment is speech, 0.05 to 0.95. Lower keeps quieter speech and more noise. |
+| `noSpeechThreshold` | number, 0 to 1 | `0.6` | A sentence the model thinks is silence more often than this, 0 to 1, and whose words are under logprobThreshold, is left out as invented. |
+| `logprobThreshold` | number, -10 to 0 | `-1` | The mean log probability of a sentence's words, -10 to 0, under which a likely silent sentence is left out. |
+| `words` | true or false | `false` | Give each sentence its words, with their own start and end time and confidence. |
+| `prompt` | text |  | Names or words the model should expect, such as ones it gets wrong ("daygic, Ana Souza"). Given to Whisper as its initial prompt; it steers the spelling, it does not force it. Empty for none. |
+| `beamSize` | whole number, 1 to 10 | `5` | How many alternatives are weighed: more is slower and a little better. |
+| `device` | `auto`, `cpu`, `gpu` | `auto` | Where the speech model runs: auto takes what loomgic grants (else the first graphics card); cpu always uses the processor; gpu asks for a graphics card through Vulkan (AMD, NVIDIA and Intel). A build without Vulkan runs on the processor and says so in device.fallback. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `language` | text | Language |
+| `durationMs` | whole number | Length of the sound |
+| `model` | text | Model |
+| `text` | text | Everything said, the sentences joined. |
+| `sentences` | list of objects | Sentences |
+| `sentences[].startMs` | whole number | Start of the sentence |
+| `sentences[].endMs` | whole number | End of the sentence |
+| `sentences[].text` | text | Sentence |
+| `sentences[].confidence` | number, 0 to 1 | Confidence |
+| `sentences[].words` | list of objects | Only when words is true: the words of the sentence, in order. |
+| `sentences[].words[].startMs` | whole number | Start of the sentence |
+| `sentences[].words[].endMs` | whole number | End of the sentence |
+| `sentences[].words[].text` | text | Sentence |
+| `sentences[].words[].confidence` | number, 0 to 1 | Confidence |
+| `device` | object, or null | What the model ran on: device (cpu or vulkan:N), name (null: not known) and fallback (why a card was not used, if one was asked for or granted). |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, or media is not sound loomgic decoded at 16 kHz. |
+| `422` | The model cannot be downloaded or kept (no network, no room). |
+| `500` | whisper.cpp could not load the model or failed while it listened. |
+| `CANCELLED` | The call was cancelled. |
+
+### Every language
+
+The 100 codes `language` takes.
+
+| Group | Names |
+|---|---|
+| A to C | `af` Afrikaans, `sq` Albanian, `am` Amharic, `ar` Arabic, `hy` Armenian, `as` Assamese, `az` Azerbaijani, `ba` Bashkir, `eu` Basque, `be` Belarusian, `bn` Bengali, `bs` Bosnian, `br` Breton, `bg` Bulgarian, `my` Burmese, `yue` Cantonese, `ca` Catalan, `zh` Chinese, `hr` Croatian, `cs` Czech |
+| D to G | `da` Danish, `nl` Dutch, `en` English, `et` Estonian, `fo` Faroese, `fi` Finnish, `fr` French, `gl` Galician, `ka` Georgian, `de` German, `el` Greek, `gu` Gujarati |
+| H to K | `ht` Haitian Creole, `ha` Hausa, `haw` Hawaiian, `he` Hebrew, `hi` Hindi, `hu` Hungarian, `is` Icelandic, `id` Indonesian, `it` Italian, `ja` Japanese, `jw` Javanese, `kn` Kannada, `kk` Kazakh, `km` Khmer, `ko` Korean |
+| L to N | `lo` Lao, `la` Latin, `lv` Latvian, `ln` Lingala, `lt` Lithuanian, `lb` Luxembourgish, `mk` Macedonian, `mg` Malagasy, `ms` Malay, `ml` Malayalam, `mt` Maltese, `mr` Marathi, `mn` Mongolian, `mi` Māori, `ne` Nepali, `no` Norwegian, `nn` Norwegian Nynorsk |
+| O to S | `oc` Occitan, `ps` Pashto, `fa` Persian, `pl` Polish, `pt` Portuguese, `pa` Punjabi, `ro` Romanian, `ru` Russian, `sa` Sanskrit, `sr` Serbian, `sn` Shona, `sd` Sindhi, `si` Sinhala, `sk` Slovak, `sl` Slovenian, `so` Somali, `es` Spanish, `su` Sundanese, `sw` Swahili, `sv` Swedish |
+| T to Y | `tl` Tagalog, `tg` Tajik, `ta` Tamil, `tt` Tatar, `te` Telugu, `th` Thai, `bo` Tibetan, `tr` Turkish, `tk` Turkmen, `uk` Ukrainian, `ur` Urdu, `uz` Uzbek, `vi` Vietnamese, `cy` Welsh, `yi` Yiddish, `yo` Yoruba |
+
+<!-- reference:end -->

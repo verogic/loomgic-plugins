@@ -1,0 +1,18 @@
+{
+  "name": "find-objects",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Find": {
+      "type": "coco-objects.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": {
+        "media": "@body('Open')",
+        "classes": ["person", "car", "cup", "book"],
+        "model": "s",
+        "minConfidence": 0.6
+      }
+    }
+  },
+  "outputs": { "appearances": {"value": "@body('Find').appearances"} }
+}

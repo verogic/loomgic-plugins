@@ -1,0 +1,24 @@
+{
+  "name": "draw-the-sound",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base.en", "language": "en" }
+    },
+    "Draw": {
+      "type": "sound-graph.waveform",
+      "runAfter": { "Speech": ["Succeeded"] },
+      "inputs": {
+        "audio": "@body('Open')",
+        "width": 1200,
+        "height": 240,
+        "title": "What was said, and when",
+        "regions": "@body('Speech').sentences"
+      }
+    }
+  },
+  "outputs": { "picture": {"value": "@body('Draw').svg"} }
+}

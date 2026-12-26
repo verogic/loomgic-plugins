@@ -1,0 +1,18 @@
+{
+  "name": "pick-and-sheet",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Pick": {
+      "type": "thumbnail.pick",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "count": 3, "minGapMs": 10000 }
+    },
+    "Sheet": {
+      "type": "thumbnail.sheet",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "columns": 4, "count": 12 }
+    }
+  },
+  "outputs": { "picks": {"value": "@body('Pick').picks"}, "sheet": {"value": "@body('Sheet').sheet"} }
+}

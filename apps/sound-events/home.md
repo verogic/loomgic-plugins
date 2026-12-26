@@ -14,4 +14,4 @@ It is the fast, narrow kind of sound plugin, the counterpart of coco-objects for
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: YAMNet is Apache-2.0 (the ONNX conversion says the same); ONNX Runtime is MIT; the Rust crates are listed in docs/licences.md. The model is **not packaged**: it is downloaded.
+The plugin is MIT. What it uses: YAMNet is Apache-2.0 (the ONNX conversion says the same); ONNX Runtime is MIT; the Rust crates are listed in docs/licences.md. The model is **not packaged**: it is downloaded.

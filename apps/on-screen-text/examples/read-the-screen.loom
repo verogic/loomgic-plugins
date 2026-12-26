@@ -1,0 +1,13 @@
+{
+  "name": "read-the-screen",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Read": {
+      "type": "on-screen-text.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "language": "english", "detector": "fast", "minConfidence": 0.8 }
+    }
+  },
+  "outputs": { "texts": {"value": "@body('Read').texts"} }
+}

@@ -6,13 +6,7 @@ Splits the sound of a video into **the voice** and **the rest**, with [DeepFilte
 
 ## `extract`
 
-| Input | |
-|---|---|
-| `media` | the video or sound: a video as `media.open` gives it, a stored file, or a path in text |
-| `keep` | how much of the original sound is added back into the voice, 0 to 1 (default 0: the voice as the network makes it). A little (0.15) hides the artifacts of the network and lets some noise through |
-| `sampleRate` | the rate of the tracks given: 16000 (default, what the speech and sound plugins take) or 48000 |
-| `rest` | give the rest as well as the voice (default true) |
-| `files` | give each track as a WAV file in the result too (default false) |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives `{ voice, rest, voiceDb, restDb, durationMs }`, and `voiceFile` and `restFile` (stored WAV files) with `files`. `voice` and `rest` are described as loomgic describes decoded sound, so a flow hands one straight to the next action, and they are good for this run only; `voiceDb` and `restDb` say how loud each is.
 
@@ -49,18 +43,103 @@ The sound is cut in frames of 960 samples every 480 (20 ms and 10 ms at 48 kHz) 
 
 ## Graphics card
 
-`device` (`cpu` by default, `auto`, `gpu` or `gpu:N`) says where the network runs; `auto` takes the card the host grants. Measured on an RX 7900 XT, the card was about 20 times slower (46 s against 2.4 s for 219 s of sound), because the network works one frame after another, and the voice is the same on both, so the default is `cpu`. The result's `device` says what ran.
+`device` (`cpu` by default, `auto` or `gpu`) says where the network runs; `auto` takes the card the host grants. Measured on an RX 7900 XT, the card was about 20 times slower (46 s against 2.4 s for 219 s of sound), because the network works one frame after another, and the voice is the same on both, so the default is `cpu`. The result's `device` says what ran.
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: DeepFilterNet is Apache-2.0 or MIT (the ONNX conversion is published under MIT); ONNX Runtime is MIT; the Rust crates (`realfft` and `rustfft` for the transform) are listed in [docs/licences.md](../../docs/licences.md). The model is **not packaged**: it is downloaded.
-
-## Failures
-
-`400` a param is wrong or `media` is not sound loomgic decoded for the plugin, `404` a file is not there, `422` the video has no sound, a file cannot be read, or the model cannot be loaded, `503` a model file could not be downloaded or loomgic gave the plugin no place to write the tracks. [plugin.json](plugin.json) lists them with the schemas.
+The plugin is MIT, like this repository. What it uses: DeepFilterNet is Apache-2.0 or MIT (the ONNX conversion is published under MIT); ONNX Runtime is MIT; the Rust crates (`realfft` and `rustfft` for the transform) are listed in [docs/licences.md](../../docs/licences.md). The model is **not packaged**: it is downloaded.
 
 ## Build
 
 ```sh
 smith build -p voice-extractor          # or: cargo build --release -p loomgicplugins-voice-extractor
 ```
+
+## Try it
+
+[`examples/keep-the-voice.loom`](examples/keep-the-voice.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run keep-the-voice.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "keep-the-voice",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Split": {
+      "type": "voice-extractor.extract",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "keep": 0.1, "files": true }
+    }
+  },
+  "outputs": {
+    "voice": { "value": "@body('Split').voiceFile" },
+    "rest": { "value": "@body('Split').restFile" },
+    "voiceDb": { "value": "@body('Split').voiceDb" },
+    "restDb": { "value": "@body('Split').restDb" }
+  }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 1500 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co |
+| Longest call | 30 minutes |
+
+### `voice-extractor.extract`
+
+Splits the sound of a video into the voice and the rest, with DeepFilterNet3: the voice is what a speech-enhancement network keeps, the rest is what it took out (it is not clean: some of the voice stays in it). Each track is given in a form the next plugin can read directly (speech-to-text on the voice, sound-events on the rest), and as a WAV file in the result when asked.
+
+loomgic decodes for it: `media`: sound at 48000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 48 kHz, one channel. |
+| `keep` | number, 0 to 1 | `0` | How much of the original sound is added back into the voice. A little (0.15) hides the artifacts of the network and lets some of the noise through. |
+| `sampleRate` | `16000`, `48000` | `16000` | The rate of the tracks given. |
+| `rest` | true or false | `true` | Give the rest as well as the voice. |
+| `files` | true or false | `false` | Give each track as a WAV file in the result too, as voiceFile and restFile. |
+| `device` | `auto`, `cpu`, `gpu` | `cpu` | Where the network runs: cpu (the default) or gpu / auto, which use the graphics card (on Windows, any DirectX 12 card). The card was much slower here (about 20 times, for a network that works one frame after another), so the processor is the default; the voice is the same on both. A card that cannot be used falls back to the processor; the result says what ran. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `voice` | object | The track, described as loomgic describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only. |
+| `rest` | object | The track, described as loomgic describes decoded sound (kind audio, f32le, file, sampleRate, channels, sampleCount, startMs...). Give it to an action that wants sound; it is good for this run only. |
+| `voiceFile` | stored file | The track as a stored WAV file. |
+| `restFile` | stored file | The track as a stored WAV file. |
+| `voiceDb` | number | How loud the voice track is, in dB against full scale (-120 is silence). |
+| `restDb` | number | How loud the rest track is, in dB against full scale. |
+| `durationMs` | whole number | Length |
+| `device` | object, or null | What the network really ran on: device (cpu or directml:N), name (the graphics card, if one was used) and fallback (why the graphics card was not used, if it was asked for or could have been). Null when there was no sound. |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, or media is missing or not sound loomgic decoded for the plugin. |
+| `404` | A file is not there. |
+| `422` | The video has no sound, a file cannot be read, or the model cannot be loaded. |
+| `503` | A model file could not be downloaded (they are fetched once, on first use), or loomgic gave the plugin no place to write the tracks. Trying again may work for the first. |
+| `CANCELLED` | The call was cancelled. |
+
+<!-- reference:end -->

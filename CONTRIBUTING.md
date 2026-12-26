@@ -29,4 +29,4 @@ Models and weights are never packaged: the plugin declares them and downloads th
 ## Tests and documents
 
 - Test behaviour a user could see: what the plugin answers to a good call and to a bad one. A plugin decides what a failure is and reports it as an `error`; "nothing found" is a success with an empty list.
-- Document every public function and type in the language's own way, and keep the plugin's README, its manifest and [the protocol notes](docs/plugin-protocol.md) true when the code changes.
+- Document every public function and type in the language's own way, and keep the plugin's README, its manifest and [the protocol notes](docs/plugin-protocol.md) true when the code changes. After a change to a `plugin.json` or an example flow, run `python tools/plugin-docs/plugin_docs.py`: it writes the reference and the example in the README. CI fails when they do not agree.

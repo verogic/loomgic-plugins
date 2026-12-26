@@ -14,4 +14,4 @@ It is the fast, narrow kind of vision plugin: cheap on a CPU, precise on what it
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: the YOLOX code and weights are Apache-2.0; ONNX Runtime is MIT; the Rust crates are listed in docs/licences.md. The weights are **not packaged**: they are downloaded from their authors.
+The plugin is MIT. What it uses: the YOLOX code and weights are Apache-2.0; ONNX Runtime is MIT; the Rust crates are listed in docs/licences.md. The weights are **not packaged**: they are downloaded from their authors.
