@@ -52,8 +52,10 @@ pub struct Retargeted {
 /// Animates a provided model with the motion: every node matched to one of our joints is turned
 /// so that its bone points where ours points, and the hips move as ours do, scaled by the model's
 /// hip height. A foot is turned so that its sole lies as ours does: a foot that is flat on the
-/// floor in the motion stays as flat as the model's rest pose has it. The model keeps its own rest pose, meshes and skin; its own animations are
-/// replaced.
+/// floor in the motion stays as flat as the model's rest pose has it. When the model's hips are
+/// narrower than ours, its legs open by the difference, so that feet that stand side by side do not
+/// end up inside each other. The model keeps its own rest pose, meshes and skin; its own animations
+/// are replaced.
 ///
 /// The model may stand in a T-pose or an A-pose and face any way about the vertical: its facing is
 /// read from its hips (or shoulders). A node that is not matched keeps its rest turn.
@@ -152,30 +154,39 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
     let mut turns: Vec<Vec<f32>> = vec![Vec::new(); count];
     let mut hips_places: Vec<f32> = Vec::new();
     for t in 0..motion.times_ms.len() {
-        let mut now = vec![Place::ORIGIN; count];
-        let mut hips_above = Place::ORIGIN;
-        for &at in &order {
-            let above = parent[at].map_or(Place::ORIGIN, |p| now[p]);
-            let mut place = above.then(local[at]);
-            if let Some(j) = joint_of[at] {
-                if let Some((turn, _)) = to_ours[j] {
-                    let delta = motion.global[t][j] * turn;
+        // Every node of the model, with the left and the right leg opened by a turn of their own.
+        let pose = |opened: [Quat; 2]| {
+            let mut now = vec![Place::ORIGIN; count];
+            for &at in &order {
+                let above = parent[at].map_or(Place::ORIGIN, |p| now[p]);
+                let mut place = above.then(local[at]);
+                if let Some((j, (turn, _))) = joint_of[at].and_then(|j| Some((j, to_ours[j]?))) {
+                    let leg = LEGS.iter().position(|[hip, knee, _]| j == *hip || j == *knee);
+                    let open = leg.map_or(Quat::IDENTITY, |side| opened[side]);
+                    let delta = open * motion.global[t][j] * turn;
                     place.r = (facing.conjugate() * delta * facing * rest[at].r).normalized();
                 }
-                let turn_here = (above.r.conjugate() * place.r).normalized();
-                turns[at].extend([turn_here.x, turn_here.y, turn_here.z, turn_here.w].map(|v| v as f32));
+                if at == hips_node {
+                    let root = motion.root[t];
+                    let wanted = Vec3::new(
+                        hips_rest.x + root.x * scale,
+                        floor + root.y * scale,
+                        hips_rest.z + root.z * scale,
+                    );
+                    place.t = facing.conjugate().rotate(wanted);
+                }
+                now[at] = place;
             }
-            if at == hips_node {
-                let root = motion.root[t];
-                let wanted = Vec3::new(
-                    hips_rest.x + root.x * scale,
-                    floor + root.y * scale,
-                    hips_rest.z + root.z * scale,
-                );
-                place.t = facing.conjugate().rotate(wanted);
-                hips_above = above;
-            }
-            now[at] = place;
+            now
+        };
+        let ours = motion.global[t][body::HIPS].rotate(motion.offset(LEGS[0][0]) - motion.offset(LEGS[1][0])) * scale;
+        let now = pose([Quat::IDENTITY; 2]);
+        let opened = legs_opened(ours, |joint| nodes_of[joint].map(|node| aligned(now[node].t)));
+        let now = opened.map_or(now, pose);
+        for &at in &animated {
+            let above = parent[at].map_or(Quat::IDENTITY, |p| now[p].r);
+            let turn_here = (above.conjugate() * now[at].r).normalized();
+            turns[at].extend([turn_here.x, turn_here.y, turn_here.z, turn_here.w].map(|v| v as f32));
         }
         // Raise or lower the hips (and so the whole body) to put the lowest foot node on the
         // floor, as our own path keeps our lowest foot on it.
@@ -189,7 +200,7 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
             0.0
         };
         let hips_world = now[hips_node].t + facing.conjugate().rotate(Vec3::new(0.0, lift, 0.0));
-        let inside = hips_above.inside(hips_world);
+        let inside = parent[hips_node].map_or(Place::ORIGIN, |p| now[p]).inside(hips_world);
         hips_places.extend([inside.x, inside.y, inside.z].map(|v| v as f32));
     }
     write_animation(&mut glb, motion, &animated, &turns, hips_node, &hips_places, &local);
@@ -208,6 +219,28 @@ pub fn retarget(model: &[u8], motion: &Motion, mapping: Option<&Value>) -> Resul
 
 /// Our ankle and toe joints: the left and right feet and toe bases.
 const FEET: [usize; 4] = [16, 17, 20, 21];
+
+/// Our hip, knee and ankle joints of the left and of the right leg.
+const LEGS: [[usize; 3]; 2] = [[14, 15, 16], [18, 19, 20]];
+
+/// The turns that open the legs of a model whose hips are narrower than ours, the left and then the
+/// right, so that its ankles are as far apart as ours. `ours` is the line from our right hip to our
+/// left one at the size of the model and `place` tells where the model has a joint. `None` when its
+/// hips are as wide as ours, or when it has no such joints.
+fn legs_opened(ours: Vec3, place: impl Fn(usize) -> Option<Vec3>) -> Option<[Quat; 2]> {
+    let left = ours.normalized()?;
+    let narrow = ours.length() - (place(LEGS[0][0])? - place(LEGS[1][0])?).dot(left);
+    if narrow < 1e-4 {
+        return None;
+    }
+    let open = |[hip, _, ankle]: [usize; 3], by: Vec3| {
+        let leg = place(ankle)? - place(hip)?;
+        let wanted = leg + by;
+        let axis = leg.cross(wanted);
+        Some(Quat::from_axis_angle(axis.normalized()?, axis.length().atan2(leg.dot(wanted))))
+    };
+    Some([open(LEGS[0], left * (narrow / 2.0))?, open(LEGS[1], left * (-narrow / 2.0))?])
+}
 
 /// Replaces the model's animations with ours. A node given as a matrix is rewritten as a place,
 /// a turn and a size, because glTF animates only those.
@@ -443,5 +476,29 @@ mod tests {
             assert!(degrees < 2.0, "{name} is turned by {degrees} degrees");
         }
         assert_eq!(hands, 2);
+    }
+
+    #[test]
+    fn only_a_model_with_narrower_hips_opens_its_legs_until_its_ankles_are_as_far_apart_as_ours() {
+        // The hips 0.1 m apart, the right leg straight down and the left one a little forward.
+        let place = |joint: usize| {
+            Some(match joint {
+                14 => Vec3::new(0.05, 0.9, 0.0),
+                16 => Vec3::new(0.05, 0.1, 0.2),
+                18 => Vec3::new(-0.05, 0.9, 0.0),
+                _ => Vec3::new(-0.05, 0.1, 0.0),
+            })
+        };
+        let [left, right] = legs_opened(Vec3::new(0.18, 0.0, 0.0), place).unwrap();
+        let ankle = |turn: Quat, hip: usize| {
+            let (hip, ankle) = (place(hip).unwrap(), place(hip + 2).unwrap());
+            hip + turn.rotate(ankle - hip)
+        };
+        let gap = ankle(left, 14) - ankle(right, 18);
+        assert!((gap - Vec3::new(0.18, 0.0, 0.2)).length() < 1e-3, "{gap:?}");
+
+        assert!(legs_opened(Vec3::new(0.1, 0.0, 0.0), place).is_none());
+        assert!(legs_opened(Vec3::new(0.06, 0.0, 0.0), place).is_none());
+        assert!(legs_opened(Vec3::new(0.18, 0.0, 0.0), |_| None).is_none());
     }
 }
