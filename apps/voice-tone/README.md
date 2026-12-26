@@ -4,14 +4,7 @@ How each stretch of speech in a video is said: **how loud** it is against the us
 
 ## `measure`
 
-| Input | |
-|---|---|
-| `media` | the video or sound: a stored file, a video as `media.open` gives it, or a path in text |
-| `segments` | the stretches to measure, each with `startMs` and `endMs`: the sentences of [speech-to-text](../speech-to-text) or the turns of [speakers](../speakers), as they are (their other fields are kept). Leave it out to measure the sound in windows |
-| `windowMs` | how long each window is when no segments are given, 1000 to 30000 (default 3000) |
-| `loudDb` | how many dB above the usual speech counts as loud, and below as low, 2 to 20 (default 6) |
-| `emotions` | tell the emotion (default true); without it only the loudness is measured and no model is downloaded |
-| `device` | `cpu` (default), `auto` or `gpu` |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives `{ segments, referenceDb, durationMs, device }`. Each segment keeps its own fields and gains the tone:
 
@@ -46,8 +39,102 @@ It gives `{ segments, referenceDb, durationMs, device }`. Each segment keeps its
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: the emotion model is Apache-2.0, fine-tuned from `facebook/wav2vec2-base-960h` (Apache-2.0) on `stapesai/ssi-speech-emotion-recognition` (listed as MIT). Where that dataset's recordings come from, and so what their terms are, is to be confirmed before the plugin is distributed. ONNX Runtime is MIT. The Rust crates are listed in [docs/licences.md](../../docs/licences.md). The model is **not packaged**: it is downloaded.
+The plugin is MIT, like this repository. What it uses: the emotion model is Apache-2.0, fine-tuned from `facebook/wav2vec2-base-960h` (Apache-2.0) on `stapesai/ssi-speech-emotion-recognition` (listed as MIT). Where that dataset's recordings come from, and so what their terms are, is to be confirmed before the plugin is distributed. ONNX Runtime is MIT. The Rust crates are listed in [docs/licences.md](../../docs/licences.md). The model is **not packaged**: it is downloaded.
 
-## Failures
+## Try it
 
-`400` a param is wrong, a segment has no valid `startMs` and `endMs`, or `media` is not sound loomgic decoded for the plugin. `422` a file cannot be read or the model cannot be loaded. `503` the model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.
+[`examples/measure-the-tone.loom`](examples/measure-the-tone.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run measure-the-tone.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugins are not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "measure-the-tone",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base.en", "language": "en" }
+    },
+    "Tone": {
+      "type": "voice-tone.measure",
+      "runAfter": { "Speech": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "segments": "@body('Speech').sentences" }
+    }
+  },
+  "outputs": { "segments": {"value": "@body('Tone').segments"} }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 1000 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co, cas-bridge.xethub.hf.co |
+| Longest call | 60 minutes |
+
+### `voice-tone.measure`
+
+How each stretch of speech is said: its loudness against the usual speech of the video (low, normal, loud) and the emotion of the voice. Give the sentences of speech-to-text or the turns of speakers in segments to measure them as they are; with none, the sound is measured in windows.
+
+loomgic decodes for it: `media`: sound at 16000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video or sound: a stored file or a video as media.open gives it, or a path in text. loomgic decodes its sound to 16 kHz, one channel. |
+| `segments` | list of objects, at most 20000 |  | The stretches of speech to measure, each with startMs and endMs: the sentences of speech-to-text or the turns of speakers, as they are (their other fields are kept). Leave it out to measure the sound in windows. |
+| `segments[].startMs` | whole number | **required** |  |
+| `segments[].endMs` | whole number | **required** |  |
+| `windowMs` | whole number, 1000 to 30000 | `3000` | How long each window is when no segments are given. |
+| `loudDb` | number, 2 to 20 | `6` | How many dB above the usual speech of the video counts as loud, and below as low. |
+| `emotions` | true or false | `true` | Tell the emotion of each stretch. Without it only the loudness is measured and no model is downloaded. |
+| `device` | `auto`, `cpu`, `gpu` | `cpu` | Where the emotion model runs: cpu (the default), or gpu / auto, which use the graphics card (on Windows, any DirectX 12 card). A card that cannot be used falls back to the processor; the result says what ran. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `segments` | list of objects | The stretches given, with their fields and the tone added, or the windows with speech when none were given. A value that cannot be measured is null. |
+| `segments[].startMs` | whole number | Start |
+| `segments[].endMs` | whole number | End |
+| `segments[].loudnessDb` | number, or null | How loud the speech is, in dB below full scale (pauses between words left out); null for silence. |
+| `segments[].relativeDb` | number, or null | loudnessDb less referenceDb. |
+| `segments[].loudness` | `low`, `normal`, `loud`, or null | Loudness |
+| `segments[].emotion` | `angry`, `calm`, `disgust`, `fear`, `happy`, `neutral`, `sad`, `surprise`, or null | The likeliest emotion; null for silence or a stretch under half a second. Left out when emotions is false. |
+| `segments[].emotionConfidence` | number, 0 to 1, or null | Emotion confidence |
+| `segments[].emotions` | object, or null | The probability of each emotion. |
+| `referenceDb` | number, or null | The middle level of the stretches with speech: what normal is for this video. |
+| `durationMs` | whole number | Length |
+| `device` | object, or null | What the emotion model really ran on: device, name (the graphics card, if one was used) and fallback (why not). Null when it did not run. |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, a segment has no valid startMs and endMs, or media is missing or not sound loomgic decoded for the plugin. |
+| `422` | A file cannot be read or the model cannot be loaded. |
+| `503` | The model could not be downloaded (it is fetched once, on first use). Trying again may work. |
+| `CANCELLED` | The call was cancelled. |
+
+### Every emotion
+
+`emotion` is one of `angry`, `calm`, `disgust`, `fear`, `happy`, `neutral`, `sad`, `surprise`. `emotions` gives the probability of all eight.
+
+<!-- reference:end -->

@@ -6,10 +6,7 @@ The sentences said in a video or a sound, with the time each one starts and ends
 
 Says which language is spoken, from the first seconds, before you decide what to do with the video (transcribe it with that language, or sort videos by language).
 
-| Input | |
-|---|---|
-| `media` | as for `transcribe` |
-| `model` | as for `transcribe` (default `tiny`; a bigger model is surer for short or noisy speech) |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives:
 
@@ -23,15 +20,7 @@ It gives:
 
 ## `transcribe`
 
-| Input | |
-|---|---|
-| `media` | the video or sound: an object with an absolute `file` (a stored file, or a video as `media.open` gives it) or a path in text |
-| `model` | `tiny` (about 75 MB, the default), `base`, `small`, `medium`, `large-v3`; add `.en` for English only (faster and better for English) |
-| `language` | a code such as `en` or `pt`; by default the language is found out from the first seconds |
-| `skipSilence` | skip the stretches with no speech (default `false`): it stops the model from inventing words in silence, but it can drop speech that sits over loud music (on the Sintel trailer it lost 3 of 5 sentences) |
-| `words` | give each sentence its `words`, each with `startMs`, `endMs`, `text` and `confidence` (default false) |
-| `beamSize` | how many alternatives are weighed, 1 to 10 (default 5) |
-| `device` | `auto` (default: what loomgic grants), `cpu`, `gpu` or `gpu:N`; see [the graphics card](#the-graphics-card) |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives:
 
@@ -55,13 +44,9 @@ A sentence ends at a full stop, a question mark or an exclamation mark (not afte
 
 `transcribe` and `detectLanguage` take a `device` and answer with a `device` field that says what ran: `{ device: "cpu" | "cuda:0", name, fallback }`. With `auto` the plugin takes the device loomgic grants (`LOOMGIC_GPU`, see the manual page on the graphics card). The speech library, CTranslate2, runs on the processor and on NVIDIA cards (CUDA), and nowhere else. So on an NVIDIA card the model runs there with 16-bit numbers, and on an AMD or Intel card, or when the card cannot start, it runs on the processor and `fallback` says why. The run does not fail. This route is built and tested with stand-ins, and has not been measured on an NVIDIA card.
 
-## Failures
-
-`400` a param is wrong, `404` the file is not there, `422` no speech could be read from it, `503` the model could not be loaded (usually no network the first time), `CANCELLED` the call was cancelled. [plugin.json](plugin.json) lists them with the schemas of the input and the output.
-
 ## Install
 
-This plugin brings its own runtime, as third-party plugins do: it needs Python 3.10 or newer with the package installed.
+This plugin brings its own runtime, as third-party plugins do: it needs Python 3.12 or newer with the package installed.
 
 ```sh
 python -m venv .venv
@@ -76,6 +61,181 @@ The first call downloads the model (once; it goes to the Hugging Face cache fold
 ## Notes
 
 - Only one call is served at a time (`concurrency` 1): a model uses all the processor cores already.
-- The speech is recognised on the processor with 8-bit numbers (`int8`). A graphics card would be faster; it is not used yet.
+- The speech is recognised on the processor with 8-bit numbers (`int8`). An NVIDIA card is used when there is one: see [the graphics card](#the-graphics-card).
 - To try it on a real recording, set `LOOMGICPLUGINS_SPEECH_SAMPLE` to a video or sound with English speech and run `smith test -p speech-to-text`: one test then runs a real model (it is skipped otherwise).
 - Names, numbers and punctuation are what the model writes; check anything that matters.
+
+## Try it
+
+[`examples/write-the-speech.loom`](examples/write-the-speech.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run write-the-speech.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "write-the-speech",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Language": {
+      "type": "speech-to-text.detectLanguage",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base" }
+    },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base.en", "language": "en" }
+    }
+  },
+  "outputs": {
+    "language": { "value": "@body('Language').language" },
+    "sentences": { "value": "@body('Speech').sentences" },
+    "text": { "value": "@body('Speech').text" }
+  }
+}
+```
+
+<!-- example:end -->
+
+Run on a 74-second narrated video:
+
+```json
+{
+  "language": "en",
+  "sentences": [
+    {
+      "startMs": 0,
+      "endMs": 6100,
+      "text": "Your data lives in websites, APIs and documents and getting it out is slow and expensive.",
+      "confidence": 0.911
+    },
+    {
+      "startMs": 7240,
+      "endMs": 11980,
+      "text": "You can write a passer by hand for each source and hope the sites don't change and break it.",
+      "confidence": 0.959
+    }
+  ],
+  "text": "Your data lives in websites, APIs and documents and getting it out is slow and expensive. You can write a passer by hand for each source and hope the …"
+}
+```
+
+(Long lists are cut to two items here.)
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Memory | about 1500 MB |
+| Network | only to download its models, from huggingface.co |
+| Longest call | 60 minutes |
+
+### `speech-to-text.transcribe`
+
+Writes down the sentences said in a video or a sound, with the time each starts and ends. The core may run it a window of the media at a time and join the result: the sentences are joined, text is put together from them and durationMs is the whole media's; language and model are the first window's.
+
+loomgic decodes for it: `media`: sound at 16000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video or sound: an object with an absolute file path (a stored file, or a video as media.open gives it) or a path in text. |
+| `model` | `tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v3`, `large-v3-turbo` | `tiny` | The speech model: tiny, base, small, medium or large-v3, with .en for English only. Downloaded once, on first use. |
+| `language` | one of 100 names |  | The language as a code such as en or pt (default: found out from the first seconds). |
+| `skipSilence` | true or false | `false` | Skip the stretches with no speech. It stops the model from inventing words in silence, but it can drop speech that sits over loud music. |
+| `words` | true or false | `false` | Give each sentence its words, with their own start and end time and confidence. |
+| `beamSize` | whole number, 1 to 10 | `5` | How many alternatives are weighed: more is slower and a little better. |
+| `device` | `auto`, `cpu`, `gpu` | `auto` | Where the speech model runs: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor); cpu always uses the processor; gpu asks for the best card. The speech library (CTranslate2) uses NVIDIA cards only, so on an AMD or Intel card the processor is used and the result says why. A card that cannot be used falls back to the processor. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `language` | text | Language |
+| `languageProbability` | number, 0 to 1 | Language certainty |
+| `durationMs` | whole number | Length of the sound |
+| `model` | text | Model |
+| `text` | text | Everything said, the sentences joined. |
+| `sentences` | list of objects | Sentences |
+| `sentences[].startMs` | whole number | Start of the sentence |
+| `sentences[].endMs` | whole number | End of the sentence |
+| `sentences[].text` | text | Sentence |
+| `sentences[].confidence` | number, 0 to 1 | Confidence |
+| `sentences[].words` | list of objects | Only when words is true: the words of the sentence, in order. |
+| `sentences[].words[].startMs` | whole number | Start of the sentence |
+| `sentences[].words[].endMs` | whole number | End of the sentence |
+| `sentences[].words[].text` | text | Sentence |
+| `sentences[].words[].confidence` | number, 0 to 1 | Confidence |
+| `device` | object, or null | What the model really ran on: device (cpu or cuda:N), name (the card, when one was used and its name is known) and fallback (why a card was not used, if it was asked for or granted). |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong or media is missing. |
+| `404` | The file is not there. |
+| `422` | No speech could be read from the file (it is damaged or has no audio). |
+| `503` | The model could not be loaded: usually no network the first time, or a name that is not a model. |
+| `CANCELLED` | The call was cancelled. |
+
+### `speech-to-text.detectLanguage`
+
+Says which language is spoken in a video or a sound, from its first seconds, with how sure it is and the next most likely languages. Use it before transcribe when the language is not known, or to sort videos by language.
+
+loomgic decodes for it: `media`: sound at 16000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video or sound: an object with an absolute file path (a stored file, or a video as media.open gives it) or a path in text. |
+| `model` | `tiny`, `tiny.en`, `base`, `base.en`, `small`, `small.en`, `medium`, `medium.en`, `large-v3`, `large-v3-turbo` | `tiny` | The speech model: tiny, base, small, medium or large-v3, with .en for English only. Downloaded once, on first use. |
+| `device` | `auto`, `cpu`, `gpu` | `auto` | Where the speech model runs: auto takes what loomgic grants (the graphics card when it found a discrete one, else the processor); cpu always uses the processor; gpu asks for the best card. The speech library (CTranslate2) uses NVIDIA cards only, so on an AMD or Intel card the processor is used and the result says why. A card that cannot be used falls back to the processor. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `language` | text | The code of the most likely language, such as en or pt. |
+| `languageProbability` | number, 0 to 1 | How sure the model is of that language. A sound with no speech gives a low number. |
+| `candidates` | list of objects | Up to five languages, the most likely first. |
+| `candidates[].language` | text |  |
+| `candidates[].probability` | number, 0 to 1 |  |
+| `model` | text | Model |
+| `device` | object, or null | What the model really ran on: device (cpu or cuda:N), name (the card, when one was used and its name is known) and fallback (why a card was not used, if it was asked for or granted). |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong or media is missing. |
+| `404` | The file is not there. |
+| `422` | No speech could be read from the file (it is damaged or has no audio). |
+| `503` | The model could not be loaded: usually no network the first time, or a name that is not a model. |
+| `CANCELLED` | The call was cancelled. |
+
+### Every language
+
+The 100 codes `language` takes.
+
+| Group | Names |
+|---|---|
+| A to C | `af` Afrikaans, `sq` Albanian, `am` Amharic, `ar` Arabic, `hy` Armenian, `as` Assamese, `az` Azerbaijani, `ba` Bashkir, `eu` Basque, `be` Belarusian, `bn` Bengali, `bs` Bosnian, `br` Breton, `bg` Bulgarian, `my` Burmese, `yue` Cantonese, `ca` Catalan, `zh` Chinese, `hr` Croatian, `cs` Czech |
+| D to G | `da` Danish, `nl` Dutch, `en` English, `et` Estonian, `fo` Faroese, `fi` Finnish, `fr` French, `gl` Galician, `ka` Georgian, `de` German, `el` Greek, `gu` Gujarati |
+| H to K | `ht` Haitian Creole, `ha` Hausa, `haw` Hawaiian, `he` Hebrew, `hi` Hindi, `hu` Hungarian, `is` Icelandic, `id` Indonesian, `it` Italian, `ja` Japanese, `jw` Javanese, `kn` Kannada, `kk` Kazakh, `km` Khmer, `ko` Korean |
+| L to N | `lo` Lao, `la` Latin, `lv` Latvian, `ln` Lingala, `lt` Lithuanian, `lb` Luxembourgish, `mk` Macedonian, `mg` Malagasy, `ms` Malay, `ml` Malayalam, `mt` Maltese, `mr` Marathi, `mn` Mongolian, `mi` Māori, `ne` Nepali, `no` Norwegian, `nn` Norwegian Nynorsk |
+| O to S | `oc` Occitan, `ps` Pashto, `fa` Persian, `pl` Polish, `pt` Portuguese, `pa` Punjabi, `ro` Romanian, `ru` Russian, `sa` Sanskrit, `sr` Serbian, `sn` Shona, `sd` Sindhi, `si` Sinhala, `sk` Slovak, `sl` Slovenian, `so` Somali, `es` Spanish, `su` Sundanese, `sw` Swahili, `sv` Swedish |
+| T to Y | `tl` Tagalog, `tg` Tajik, `ta` Tamil, `tt` Tatar, `te` Telugu, `th` Thai, `bo` Tibetan, `tr` Turkish, `tk` Turkmen, `uk` Ukrainian, `ur` Urdu, `uz` Uzbek, `vi` Vietnamese, `cy` Welsh, `yi` Yiddish, `yo` Yoruba |
+
+<!-- reference:end -->

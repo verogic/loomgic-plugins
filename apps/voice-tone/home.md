@@ -11,4 +11,4 @@ How each stretch of speech in a video is said: **how loud** it is against the us
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: the emotion model is Apache-2.0, fine-tuned from `facebook/wav2vec2-base-960h` (Apache-2.0) on `stapesai/ssi-speech-emotion-recognition` (listed as MIT). Where that dataset's recordings come from, and so what their terms are, is to be confirmed before the plugin is distributed. ONNX Runtime is MIT. The Rust crates are listed in docs/licences.md. The model is **not packaged**: it is downloaded.
+The plugin is MIT. What it uses: the emotion model is Apache-2.0, fine-tuned from `facebook/wav2vec2-base-960h` (Apache-2.0) on `stapesai/ssi-speech-emotion-recognition` (listed as MIT). Where that dataset's recordings come from, and so what their terms are, is to be confirmed before the plugin is distributed. ONNX Runtime is MIT. The Rust crates are listed in docs/licences.md. The model is **not packaged**: it is downloaded.

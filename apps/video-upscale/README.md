@@ -4,14 +4,7 @@ Makes a video larger, two or four times on each side, with a [Real-ESRGAN](https
 
 ## `upscale`
 
-| Input | |
-|---|---|
-| `media` | the video: a video as `media.open` gives it, a stored file, or a path in text. loomgic decodes every colour picture of it |
-| `model` | `general-x4v3` (default), `animevideo-v3`, `x4plus` or `lanczos` (see below) |
-| `scale` | `2` or `4` (default 4). A network always makes four; with 2 the result is scaled down to half of that |
-| `encoder` | `x264` (default: the processor, the smallest file) or `hardware` (the encoder of the graphics card: AMD, NVIDIA or Intel on Windows and Linux, VideoToolbox on macOS) |
-| `device` | `auto` (default), `cpu`, `gpu` or `gpu:N`. `auto` uses the card the host grants |
-| `tile` | the side of a piece, 64 to 1024 (default 256), for a network that takes any size |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives `{ video, frames, width, height, model, device }`. `video` is the new MP4, stored in the result. `device` says what the network really ran on, as in the other plugins.
 
@@ -48,10 +41,6 @@ They are ONNX conversions of the official Real-ESRGAN weights that other people 
 
 The program is MIT. Real-ESRGAN code and weights are BSD-3-Clause; ONNX Runtime is MIT; FFmpeg is the user's own. The weights are **not packaged**: they are downloaded.
 
-## Failures
-
-`400` a param is wrong, the new video is too large or `media` is not a video loomgic decoded for the plugin, `404` a file is not there, `422` a file cannot be read, the model cannot be loaded, or FFmpeg is missing or failed, `503` the model could not be downloaded. [plugin.json](plugin.json) lists them with the schemas.
-
 ## Build
 
 ```sh
@@ -61,3 +50,93 @@ smith build -p video-upscale          # or: cargo build --release -p loomgicplug
 ## The encoder
 
 `encoder: "hardware"` writes the video with the encoder of the graphics card. Measured on an RX 7900 XT at the same picture quality (VMAF 97.5, 1080p, 241 pictures): 3 to 4 times faster than `libx264` medium, 98% less processor time, 133 MB of memory against 1.1 GB, and a file 60% larger (see the research page on the media pipeline in the loomgic repository). Only the AMD encoder (`h264_amf`) was measured and run here. The NVIDIA (`h264_nvenc`), Intel (`h264_qsv`) and macOS (`h264_videotoolbox`) encoders use the usual equivalent settings and were not run. The plugin starts each candidate on a few black pictures first, because FFmpeg lists encoders the computer has no card for. When none starts, or the graphics card is turned off for the run (`LOOMGIC_GPU=cpu` or `device: cpu`), `libx264` is used and `encoder.fallback` in the result says why.
+
+## Try it
+
+[`examples/make-it-larger.loom`](examples/make-it-larger.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run make-it-larger.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "make-it-larger",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Larger": {
+      "type": "video-upscale.upscale",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "general-x4v3", "scale": 4 }
+    }
+  },
+  "outputs": {
+    "video": { "value": "@body('Larger').video" },
+    "width": { "value": "@body('Larger').width" },
+    "height": { "value": "@body('Larger').height" }
+  }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 2000 MB |
+| Network | only to download its models, from huggingface.co, us.aws.cdn.hf.co |
+| Longest call | 240 minutes |
+
+### `video-upscale.upscale`
+
+Makes a video larger. loomgic decodes every picture of it; the plugin makes each one four times larger with the network you choose (cut in pieces, so large pictures fit in the memory of the graphics card), scales to the size you ask for and encodes an MP4 with FFmpeg. The new video has no sound: the plugin sees pictures only, so add the sound of the source again in a later step.
+
+loomgic decodes for it: `media`: colour pictures, every picture.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `media` | file or path | **required** | The video: a stored file or a video as media.open gives it, or a path in text. loomgic decodes every colour picture of it, so use a short clip or a stretch of a video. |
+| `model` | `general-x4v3`, `animevideo-v3`, `x4plus`, `lanczos` | `general-x4v3` | How the detail is made: general-x4v3 is small and fast and good for most video; animevideo-v3 is tuned for cartoons and anime; x4plus is the largest and slowest and gives the most detail on photographs; lanczos adds no detail and needs no download. A network is downloaded once, on first use. |
+| `scale` | `2`, `4` | `4` | How many times larger the video is, on each side. A network always makes four; with 2 the result is scaled down to half of that. |
+| `device` | `auto`, `cpu`, `gpu` | `auto` | Where the network runs: auto takes the graphics card the host grants (on Windows, any DirectX 12 card: AMD, NVIDIA or Intel Arc) and the processor otherwise; cpu always uses the processor; gpu uses the best graphics card even if it is the integrated one. A card that cannot be used falls back to the processor; the result says what ran. |
+| `tile` | whole number, 64 to 1024 | `256` | The side of the square pieces a picture is cut in, in pixels, for a network that takes any size. Larger pieces are faster and need more memory on the card. animevideo-v3 and x4plus take one size only and ignore this. |
+| `encoder` | `x264`, `hardware` | `x264` | How the new video is written. x264 uses the processor and makes the smallest file (the default). hardware uses the encoder of the graphics card (AMD, NVIDIA or Intel): about 3 to 4 times faster with almost no processor use and little memory, at the same picture quality, but the file is about 60% larger. When no graphics card encoder works here, or the card is turned off for the run, x264 is used and the result says why. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `video` | stored file | The new video, a stored MP4 with no sound. |
+| `frames` | whole number, 1 or more | How many pictures were made larger. |
+| `width` | whole number, 2 or more | Width |
+| `height` | whole number, 2 or more | Height |
+| `model` | text | Model |
+| `device` | object, or null | What the network really ran on: device (cpu or directml:N), name (the graphics card, if one was used) and fallback (why the graphics card was not used, if it was asked for or could have been). Null for lanczos. |
+| `encoder` | object | The encoder really used (used), the one asked for (requested), and why the one asked for was not used (fallback), if it was not. |
+| `encoder.used` | text | Encoder used |
+| `encoder.requested` | text | Encoder asked for |
+| `encoder.fallback` | text, or null | Why not the one asked for |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, the new video would be too large, or media is missing or not a video loomgic decoded for the plugin. |
+| `404` | A file is not there. |
+| `422` | The video has no picture, a file cannot be read, the model cannot be loaded, or FFmpeg is missing or failed. |
+| `503` | The model could not be downloaded (it is fetched once, on first use). Trying again may work. |
+| `CANCELLED` | The call was cancelled. |
+
+<!-- reference:end -->

@@ -1,0 +1,22 @@
+{
+  "name": "take-the-sound-out",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Sound": {
+      "type": "video-audio.extract",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "format": "flac", "startMs": 0, "endMs": 30000 }
+    },
+    "Even": {
+      "type": "video-audio.normalize",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "format": "mp3", "targetLufs": -16 }
+    }
+  },
+  "outputs": {
+    "sound": { "value": "@body('Sound').audio" },
+    "normalised": { "value": "@body('Even').audio" },
+    "loudnessBefore": { "value": "@body('Even').inputLufs" }
+  }
+}

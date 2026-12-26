@@ -512,6 +512,10 @@
             "title": "Detail",
             "type": "string"
           },
+          "depthMap": {
+            "title": "Depth map read",
+            "type": "boolean"
+          },
           "poseModel": {
             "title": "Pose networks used",
             "type": "string"

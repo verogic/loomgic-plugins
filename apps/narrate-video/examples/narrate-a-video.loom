@@ -1,0 +1,13 @@
+{
+  "name": "narrate-a-video",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Narrate": {
+      "type": "narrate-video.narrate",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@triggerBody().path", "model": "base.en", "language": "en" }
+    }
+  },
+  "outputs": { "narration": {"value": "@body('Narrate').text"} }
+}

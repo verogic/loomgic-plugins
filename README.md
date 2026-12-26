@@ -22,6 +22,8 @@ Then [docs/writing-good-plugins.md](docs/writing-good-plugins.md): guidance, not
 
 ## What is here
 
+The README of each plugin has a flow you can run, what came out of it, and a reference: every input with its type and default, every choice (the 80 objects, the 521 sounds, the 100 languages), every output field and every failure.
+
 | Plugin | Language | What it does |
 |---|---|---|
 | [whisper](apps/whisper) | Rust | writes down the sentences said, with their times, like speech-to-text, with whisper.cpp; runs on a graphics card through Vulkan (AMD, NVIDIA, Intel) or on the processor |
@@ -43,7 +45,7 @@ Then [docs/writing-good-plugins.md](docs/writing-good-plugins.md): guidance, not
 | [music-sync](apps/music-sync) | Rust | finds where a music starts inside a video's sound, so a high-quality copy of the music can replace the video's (with `media.replaceAudio` and its `offsetMs`) |
 | [coco-objects](apps/coco-objects) | Rust | finds the things a video shows from the 80 COCO classes (cat, person, car...) with a fast detector and no language model: one appearance for each time a class shows up, with its first picture and time |
 | [sentiment-analysis](apps/sentiment-analysis) | Rust | rates how positive, neutral or negative sentences are, in 12 languages, with a small DistilBERT; it rates the wording and not distress, and says so |
-| [movement](apps/movement) | Rust | lists the movements of the people in a video (still, walking, running, falling, arms up, and so on) from body positions, with RTMPose small, RTMPose medium or MoveNet as the user chooses |
+| [movement](apps/movement) | Rust | lists the movements of the people in a video (fast arms or legs, a strike towards another person, a fall, a person on the ground, two people close with fast movement) from body positions, with RTMPose small, RTMPose medium or MoveNet as the user chooses |
 | [on-screen-text](apps/on-screen-text) | Rust | reads the text a video shows (titles, burnt-in subtitles, signs) with PaddleOCR, for 11 scripts: what is written, when it is on the screen and where |
 | [video-upscale](apps/video-upscale) | Rust | makes a video two or four times larger with a Real-ESRGAN network (general, anime or photo) or plain Lanczos scaling, with no language model; runs on the graphics card the host grants; the new video has no sound |
 | [crisis-moments](apps/crisis-moments) | Rust | finds moments where a person may be in distress or in conflict, for a person to look at (screaming, shouting, crying, struggling to breathe, the sounds of a blow, words of distress or about harming oneself, aggressive words; in English, Portuguese, Spanish, French and German) from what other steps found: sentences, sounds and loudness; fixed rules, no model; "moments to review", never a diagnosis or a verdict, and not a safety system |
@@ -58,7 +60,8 @@ Shared code: [libs/plugin-sdk](libs/plugin-sdk) speaks the protocol for a Rust p
 apps/
   <plugin-name>/          one folder per plugin, named as in its plugin.json
     plugin.json           the manifest
-    README.md             what it finds, its parameters, what it needs installed
+    README.md             what it finds, how to use it, and its reference
+    examples/             a flow to run
     ...                   its own code, in its own language
 docs/
   plugin-protocol.md      the protocol, version 2

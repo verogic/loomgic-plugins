@@ -281,7 +281,7 @@
             "title": "Run on",
             "type": "string",
             "default": "auto",
-            "description": "Where the speech model runs: auto takes what loomgic grants (else the first graphics card); cpu always uses the processor; gpu or gpu:N asks for a graphics card through Vulkan (AMD, NVIDIA and Intel). A build without Vulkan runs on the processor and says so in device.fallback.",
+            "description": "Where the speech model runs: auto takes what loomgic grants (else the first graphics card); cpu always uses the processor; gpu asks for a graphics card through Vulkan (AMD, NVIDIA and Intel). A build without Vulkan runs on the processor and says so in device.fallback.",
             "x-ui": {
               "group": "advanced",
               "type": "device"

@@ -1,0 +1,22 @@
+{
+  "name": "measure-the-volume",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Levels": {
+      "type": "sound-volume.map",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "audio": "@body('Open')", "windowMs": 5000 }
+    },
+    "Quiet": {
+      "type": "sound-volume.silences",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "audio": "@body('Open')", "thresholdDb": -40, "minMs": 300 }
+    }
+  },
+  "outputs": {
+    "summary": { "value": "@body('Levels').summary" },
+    "windows": { "value": "@body('Levels').windows" },
+    "silences": { "value": "@body('Quiet').silences" }
+  }
+}

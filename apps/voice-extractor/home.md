@@ -24,4 +24,4 @@ Splits the sound of a video into **the voice** and **the rest**, with [DeepFilte
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: DeepFilterNet is Apache-2.0 or MIT (the ONNX conversion is published under MIT); ONNX Runtime is MIT; the Rust crates (`realfft` and `rustfft` for the transform) are listed in docs/licences.md. The model is **not packaged**: it is downloaded.
+The plugin is MIT. What it uses: DeepFilterNet is Apache-2.0 or MIT (the ONNX conversion is published under MIT); ONNX Runtime is MIT; the Rust crates (`realfft` and `rustfft` for the transform) are listed in docs/licences.md. The model is **not packaged**: it is downloaded.

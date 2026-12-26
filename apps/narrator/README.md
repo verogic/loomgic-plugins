@@ -52,6 +52,87 @@ It gives `{ lines, text, people }`:
 - **English only.** The templates are English, whatever the language of the sentences.
 - **Tested** (2026-11-10) on unit examples and on a whole chain over a synthetic conversation of three Piper voices: `speech-to-text`, then `speakers`, then `voice-tone` and the narrator. Every line went to the right person, and the line made 10 dB louder came out *shouted*. The emotions of the synthetic voices are not reliable, so the voice phrases of that test say little.
 
-## Failures
+## Try it
 
-`400` a param is wrong, or an item of a list lacks `startMs`, `endMs` or the field the narrator reads. [plugin.json](plugin.json) lists the schemas.
+[`examples/narrate-from-parts.loom`](examples/narrate-from-parts.loom) is a whole flow. Put a video named `video.mp4` next to it, and run it from that folder:
+
+```sh
+loomgic run narrate-from-parts.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugins are not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "narrate-from-parts",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base.en", "language": "en" }
+    },
+    "Who": { "type": "speakers.find", "runAfter": {"Open": ["Succeeded"]}, "inputs": {"media": "@body('Open')"} },
+    "Tell": {
+      "type": "narrator.narrate",
+      "runAfter": { "Speech": ["Succeeded"], "Who": ["Succeeded"] },
+      "inputs": { "sentences": "@body('Speech').sentences", "turns": "@body('Who').turns" }
+    }
+  },
+  "outputs": { "narration": {"value": "@body('Tell').text"}, "lines": {"value": "@body('Tell').lines"} }
+}
+```
+
+<!-- example:end -->
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64 |
+| Memory | about 100 MB |
+| Network | none of its own |
+| Longest call | 5 minutes |
+
+### `narrator.narrate`
+
+Joins the findings of other plugins by time and writes one line for each sentence (or each turn when there are no sentences), and one for each movement or thing in view while nobody speaks. Give each list as its plugin gives it; every list is optional.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `sentences` | list of objects |  | What was said: the sentences of speech-to-text (startMs, endMs, text). |
+| `turns` | list of objects |  | Who spoke when: the turns of speakers (startMs, endMs, label). |
+| `tones` | list of objects |  | How it was said: the segments of voice-tone (startMs, endMs, loudness, emotion, emotionConfidence). |
+| `expressions` | list of objects |  | How the faces looked: the expressions of face-emotion (startMs, endMs, face, label, confidence). |
+| `movements` | list of objects |  | What moved: the movements of movement (startMs, endMs, label). |
+| `scenes` | list of objects |  | What was in view: the appearances of visual-phrases (phrase) or coco-objects (class), with startMs and endMs. |
+| `minConfidence` | number, 0 to 1 | `0.5` | An emotion of a voice or an expression of a face less sure than this is not written. |
+| `answerWithinMs` | whole number, 0 to 60000 | `3000` | How soon after another person's question a line counts as its answer. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `lines` | list of objects | The narration, one line for each thing said or happening, in the order they start. |
+| `lines[].startMs` | whole number | Start |
+| `lines[].endMs` | whole number | End |
+| `lines[].text` | text | Line |
+| `lines[].speaker` | text, or null | Who speaks in the line, as the narration names them; null for a line of what happened while nobody spoke. |
+| `text` | text | The lines one after another, a line each. |
+| `people` | list of objects | Each speaker: speaker (the label of the turns), name (as the narration calls them: a name given, or Person A, Person B...) and face (the face of face-emotion taken for theirs, or null). |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong, or an item of a list lacks startMs, endMs or the field the narrator reads. |
+
+<!-- reference:end -->

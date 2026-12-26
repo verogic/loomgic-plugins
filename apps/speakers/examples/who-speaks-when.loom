@@ -1,0 +1,13 @@
+{
+  "name": "who-speaks-when",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Who": {
+      "type": "speakers.find",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "maxSpeakers": 0 }
+    }
+  },
+  "outputs": { "turns": {"value": "@body('Who').turns"}, "voices": {"value": "@body('Who').voices"} }
+}

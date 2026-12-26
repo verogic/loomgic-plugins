@@ -16,4 +16,4 @@ Faces are personal data. The plugin keeps nothing: no face picture, no face prin
 
 ## Licences
 
-The program's own licence is the author's to choose (`loomgic plugins check` says there is none yet). What it uses: YuNet is MIT (Shiqi Yu). The expression model is Apache-2.0 (OpenCV model zoo). The data it was trained on is to be confirmed before the plugin is distributed: facial expression collections are often for research only. ONNX Runtime is MIT. The Rust crates are listed in docs/licences.md. The models are **not packaged**: they are downloaded.
+The plugin is MIT. What it uses: YuNet is MIT (Shiqi Yu). The expression model is Apache-2.0 (OpenCV model zoo). The data it was trained on is to be confirmed before the plugin is distributed: facial expression collections are often for research only. ONNX Runtime is MIT. The Rust crates are listed in docs/licences.md. The models are **not packaged**: they are downloaded.

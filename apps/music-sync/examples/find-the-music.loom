@@ -1,0 +1,18 @@
+{
+  "name": "replace-the-music",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Music": { "type": "media.open", "inputs": {"path": "music.mp3"} },
+    "Sync": {
+      "type": "music-sync.findOffset",
+      "runAfter": { "Open": ["Succeeded"], "Music": ["Succeeded"] },
+      "inputs": { "video": "@body('Open')", "music": "@body('Music')" }
+    }
+  },
+  "outputs": {
+    "offsetMs": { "value": "@body('Sync').offsetMs" },
+    "speed": { "value": "@body('Sync').speed" },
+    "score": { "value": "@body('Sync').score" }
+  }
+}

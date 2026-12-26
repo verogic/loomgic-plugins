@@ -6,22 +6,9 @@ The use it was made for: a video has its music in low quality, you have the same
 
 ## Action `findOffset`
 
-| Input | |
-|---|---|
-| `video` | the video (or any sound) that carries the music in low quality |
-| `music` | the music in good quality: a sound file or a video |
-| `minScoreSigma` | how far the best match must stand out from chance, 2 to 100 (default 30). Below it the call fails with 422, so a wrong music is never put in a video |
-| `minOverlapMs` | the least the two sounds must share, 500 to 1800000 (default 5000) |
+Every input, with its type, its default and what it does, is in the [reference](#reference).
 
 It gives:
-
-| Output | |
-|---|---|
-| `offsetMs` | how late the music starts on the video's timeline. Negative when the video starts partway into the music |
-| `score` | how far the match stands out from chance, in standard deviations |
-| `overlapMs` | how much of the music lies inside the video |
-| `speed` | how much longer the video takes than the music for the same stretch: 1 for the same speed, 1.05 when the video plays the music 5% slower |
-| `piecesOnLine` | how many pieces of the music agreed on that speed; `null` when too few were found to tell |
 
 ```json
 {
@@ -95,3 +82,95 @@ With the 5% slower video, `keep: "video"` gave a video of the original length wi
 ## Licences
 
 Rust crates only (`rustfft`, MIT or Apache-2.0, and the shared sound reader), see `docs/licences.md`.
+
+## Try it
+
+[`examples/find-the-music.loom`](examples/find-the-music.loom) is a whole flow. Put a video named `video.mp4` and a music named `music.mp3` next to it, and run it from that folder:
+
+```sh
+loomgic run find-the-music.loom --out out/result.json
+```
+
+Add `--plugins <loomgic-plugins>/apps` when the plugin is not installed. The files it makes are in `out/blobs`.
+
+<!-- example:start -->
+
+```json
+{
+  "name": "replace-the-music",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Music": { "type": "media.open", "inputs": {"path": "music.mp3"} },
+    "Sync": {
+      "type": "music-sync.findOffset",
+      "runAfter": { "Open": ["Succeeded"], "Music": ["Succeeded"] },
+      "inputs": { "video": "@body('Open')", "music": "@body('Music')" }
+    }
+  },
+  "outputs": {
+    "offsetMs": { "value": "@body('Sync').offsetMs" },
+    "speed": { "value": "@body('Sync').speed" },
+    "score": { "value": "@body('Sync').score" }
+  }
+}
+```
+
+<!-- example:end -->
+
+Run on a 74-second video and a 40-second piece of its own sound, taken from 8 seconds in (`music.mp3`), so 8000 is the right answer:
+
+```json
+{ "offsetMs": 8000, "score": 751.9, "speed": 1.0 }
+```
+
+(Long lists are cut to two items here.)
+
+<!-- reference:start (written by tools/plugin-docs/plugin_docs.py from plugin.json; do not edit) -->
+
+## Reference
+
+| | |
+|---|---|
+| Version | 0.1.0 |
+| Runs on | windows-x86_64, linux-x86_64, linux-aarch64, macos-aarch64, macos-x86_64 |
+| Memory | about 1500 MB |
+| Network | none of its own |
+| Longest call | 10 minutes |
+
+### `music-sync.findOffset`
+
+Tells how the music lies on a video's timeline by comparing the two sounds, however different their quality: how late it starts and, when the video runs at another speed, how much slower or faster. Give offsetMs and speed to media.replaceAudio to put a high-quality copy of the music in the video.
+
+loomgic decodes for it: `video`: sound at 8000 Hz, one channel; `music`: sound at 8000 Hz, one channel.
+
+**Input**
+
+| Name | Takes | Default | What it is |
+|---|---|---|---|
+| `video` | file or path | **required** | The video, or any sound, that carries the music in low quality. |
+| `music` | file or path | **required** | The music in good quality: a sound file or a video. |
+| `minScoreSigma` | number, 2 to 100 | `30` | How far the best match over the whole length must stand out from chance. Below it the call still succeeds if three or more pieces of the music agree on a speed, and fails with 422 (no match) otherwise, so a wrong music is never put in a video. |
+| `minOverlapMs` | whole number, 500 to 1800000 | `5000` | The least the two sounds must share. |
+
+**Output**
+
+| Name | Gives | What it is |
+|---|---|---|
+| `offsetMs` | whole number | Where the music's start falls on the video's timeline, in milliseconds. Negative when the video starts partway into the music. Give it to media.replaceAudio as offsetMs. |
+| `score` | number | How far the match over the whole length stands out from chance, in standard deviations (a real copy at the same speed scores in the hundreds or more; unrelated music can reach about 15). 0 when only pieces of the music matched, as with a video at another speed. |
+| `overlapMs` | whole number | How much of the music lies inside the video. |
+| `speed` | number | How much longer the video takes than the music for the same stretch: 1 for the same speed, 1.05 when the video plays the music 5% slower. Give it to media.replaceAudio as speed, with keep to say which one keeps its speed. |
+| `piecesOnLine` | whole number, or null | How many pieces of the music agreed on the speed; null when too few were found to tell (the speed is then 1). |
+
+**Failures**
+
+| Code | When |
+|---|---|
+| `400` | A param is wrong or video or music is missing. |
+| `404` | A file is not there. |
+| `413` | A sound is longer than 30 minutes. |
+| `422` | No match (not the same music), the sounds are silent, or a file is not a sound this plugin can read. |
+| `CANCELLED` | The call was cancelled. |
+
+<!-- reference:end -->

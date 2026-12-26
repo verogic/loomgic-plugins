@@ -1,0 +1,19 @@
+{
+  "name": "narrate-from-parts",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base.en", "language": "en" }
+    },
+    "Who": { "type": "speakers.find", "runAfter": {"Open": ["Succeeded"]}, "inputs": {"media": "@body('Open')"} },
+    "Tell": {
+      "type": "narrator.narrate",
+      "runAfter": { "Speech": ["Succeeded"], "Who": ["Succeeded"] },
+      "inputs": { "sentences": "@body('Speech').sentences", "turns": "@body('Who').turns" }
+    }
+  },
+  "outputs": { "narration": {"value": "@body('Tell').text"}, "lines": {"value": "@body('Tell').lines"} }
+}

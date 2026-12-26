@@ -1,0 +1,18 @@
+{
+  "name": "keep-the-voice",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Split": {
+      "type": "voice-extractor.extract",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "keep": 0.1, "files": true }
+    }
+  },
+  "outputs": {
+    "voice": { "value": "@body('Split').voiceFile" },
+    "rest": { "value": "@body('Split').restFile" },
+    "voiceDb": { "value": "@body('Split').voiceDb" },
+    "restDb": { "value": "@body('Split').restDb" }
+  }
+}

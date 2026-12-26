@@ -1,0 +1,22 @@
+{
+  "name": "write-the-speech",
+  "triggers": { "videos": {"type": "Videos", "inputs": {"start": [{"path": "video.mp4"}]}} },
+  "actions": {
+    "Open": { "type": "media.open", "inputs": {"path": "@triggerBody().path"} },
+    "Language": {
+      "type": "speech-to-text.detectLanguage",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base" }
+    },
+    "Speech": {
+      "type": "speech-to-text.transcribe",
+      "runAfter": { "Open": ["Succeeded"] },
+      "inputs": { "media": "@body('Open')", "model": "base.en", "language": "en" }
+    }
+  },
+  "outputs": {
+    "language": { "value": "@body('Language').language" },
+    "sentences": { "value": "@body('Speech').sentences" },
+    "text": { "value": "@body('Speech').text" }
+  }
+}
